@@ -2,7 +2,7 @@
 
 **A better way to browse OPDS catalogs on your PocketBook.** If the built-in app feels clunky, PokOPDS lets you jump straight to a favorite author, search across a catalog and download several books at once. Keep reading in the PocketBook app you already use.
 
-[Download the latest release](https://github.com/realcnbs/PokOPDS/releases/latest) · [Screenshots and installation](https://realcnbs.github.io/PokOPDS/) · [Report a problem](https://github.com/realcnbs/PokOPDS/issues)
+[Download the latest release](https://github.com/realcnbs/PokOPDS/releases/latest) · [Screenshots and installation](https://pokopds.com/) · [Report a problem](https://github.com/realcnbs/PokOPDS/issues)
 
 - Browse OPDS 1 and 2 catalogs, filter by language and bookmark any catalog page.
 - Read descriptions, choose a format and select books across pages.

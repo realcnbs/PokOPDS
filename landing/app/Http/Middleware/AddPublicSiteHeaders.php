@@ -33,7 +33,8 @@ class AddPublicSiteHeaders
         }
 
         if ($response->isSuccessful() && in_array($requestPath, ['/', '/privacy'], true)) {
-            $response->headers->set('Cache-Control', 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400');
+            // Prevent Cloudflare from injecting a separate analytics beacon before consent.
+            $response->headers->set('Cache-Control', 'public, no-transform, max-age=300, s-maxage=3600, stale-while-revalidate=86400');
         } elseif ($response->isSuccessful() && in_array($requestPath, ['/robots.txt', '/sitemap.xml', '/llms.txt'], true)) {
             $response->headers->set('Cache-Control', 'public, max-age=3600, s-maxage=86400');
         }
@@ -43,7 +44,7 @@ class AddPublicSiteHeaders
 
     private function contentSecurityPolicy(): string
     {
-        $scriptSources = ["'self'", 'https://static.cloudflareinsights.com'];
+        $scriptSources = ["'self'"];
         $connectSources = ["'self'"];
         $imageSources = ["'self'", 'data:'];
         $matomoUrl = (string) config('landing.analytics.matomo_url');
