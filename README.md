@@ -41,4 +41,10 @@ Use `./scripts/run-reader-shell-emulator.sh` for interactive testing. Set `POKOP
 
 The desktop suite cannot verify InkView, physical buttons, power management, native indexing or actual device compatibility. Record model, firmware, PokOPDS version and results for each device. Omit serial numbers, credentials and private catalog URLs.
 
+## Continuous integration and releases
+
+Every push to `main` triggers two TeamCity builds. **Verify main** runs the emulator and launcher tests. **Build release** runs the tests, checks both ARM runtimes and saves the installation ZIP, source archive and `SHA256SUMS` as TeamCity artifacts.
+
+To publish a stable release, update `VERSION` to `X.Y.Z` and push the matching `vX.Y.Z` tag with the release commit. TeamCity publishes to GitHub only when the tag and the tip of `main` both point to the tested commit. If you add the tag later, rerun **Build release** on that commit. Personal builds skip publication. Existing releases and drafts are preserved.
+
 See [third-party notices](THIRD_PARTY.md) and [LICENSE](LICENSE).
