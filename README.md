@@ -1,0 +1,42 @@
+# PokOPDS
+
+**A better way to browse OPDS catalogs on your PocketBook.** If the built-in app feels clunky, PokOPDS lets you jump straight to a favorite author, search across a catalog and download several books at once. Keep reading in the PocketBook app you already use.
+
+[Download the latest release](https://github.com/realcnbs/PokOPDS/releases/latest) · [Screenshots and installation](https://realcnbs.github.io/PokOPDS/) · [Report a problem](https://github.com/realcnbs/PokOPDS/issues)
+
+- Browse OPDS 1 and 2 catalogs, filter by language and bookmark any catalog page.
+- Read descriptions, choose a format and select books across pages.
+- Save books directly to your library. No separate KOReader installation is required.
+
+**Tested on PocketBook Era PB700 with firmware 6.10.3209.** The single ZIP includes standard and hard-float ARM runtimes for Linux-based PocketBook OS. Other models are unverified and the PocketBook Q profile is experimental. Android is unsupported. See [model coverage](PORTING.md#coverage-and-distribution).
+
+## Install and try it
+
+1. Back up your books and settings. Check the ZIP against the matching SHA256SUMS on your computer.
+2. Connect over USB. Extract the ZIP on the computer, then merge its entire `applications` directory into the reader's USB root. Keep all other apps. Enable **Show hidden files** to confirm both `applications/PokOPDS.app` and `applications/.pokopds/` were copied. The hidden folder keeps runtime files such as licenses out of Library scans.
+3. Eject safely, connect to Wi-Fi in PocketBook settings, and open **Apps → User’s → PokOPDS**. If it fails to open, check `applications/.pokopds/launch.log` over USB.
+4. Add an HTTPS catalog URL. Local catalogs work without public internet access if the reader can reach the server and verify its certificate. Enter the username and password in their separate fields. Saved credentials are readable by anyone with access to the reader's storage. Avoid reusing a sensitive password.
+5. Browse, search or bookmark a page. Tap a title to download a format, or select multiple books. Use the page buttons to scroll. On directional controls, use arrows to move focus and OK to select. Press Return to close the keyboard after editing.
+6. Find books in **Books/PokOPDS** or your chosen folder inside Books. PokOPDS asks the firmware to index each completed file when available. If a title is absent in Library, open it from the folder view. Library refresh behavior varies by firmware.
+
+If a catalog or search takes 15 seconds, PokOPDS asks whether to keep waiting. Choose **Wait longer** within 15 seconds to keep the same request running. The prompt returns after another 30 seconds. You can cancel at any time. Each request stops after three minutes at most.
+
+To upgrade or roll back, exit PokOPDS, back up `system/config/pokopds/`, move just the PokOPDS launcher and runtime folder off the reader and copy in the desired version. **Upgrading from alpha.1 or alpha.2?** Move the old visible `applications/pokopds/` folder to your computer first. Leaving it on the reader lets Library keep scanning it. Existing entries may remain until Library refreshes.
+
+To uninstall, remove `applications/PokOPDS.app` and `applications/.pokopds/`. Remove `system/config/pokopds/` separately to erase settings, credentials and cache. Keep the Books directory.
+
+## Build and test
+
+Use Linux with a POSIX shell, curl, GNU tar, xz, patch, zip, Python 3, sha256sum, OpenSSL, Xvfb, xauth and ImageMagick 7. The emulator uses the x86-64 runtime and X11. Run from this directory.
+
+```sh
+./scripts/test-reader-shell-emulator.sh
+./scripts/build-release.sh
+(cd dist && sha256sum -c SHA256SUMS)
+```
+
+Use `./scripts/run-reader-shell-emulator.sh` for interactive testing. Set `POKOPDS_REASSEMBLE=1` after changing the overlay. The full suite assembles a fresh desktop runtime. The ZIP build runs simulated launcher tests and inspects both packaged executables and file trees. For an offline build, extract the release’s `PokOPDS-<version>-source.tar.gz` in an empty directory. It includes the verified build inputs in `build/runtime-cache/` because upstream rotates nightly builds. GitHub’s automatic source downloads omit that cache. The exact inputs are in [runtime.lock](reader-shell/runtime.lock).
+
+The desktop suite cannot verify InkView, physical buttons, power management, native indexing or actual device compatibility. Record model, firmware, PokOPDS version and results for each device. Omit serial numbers, credentials and private catalog URLs.
+
+See [third-party notices](THIRD_PARTY.md) and [LICENSE](LICENSE).

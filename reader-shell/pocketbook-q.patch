@@ -1,0 +1,13 @@
+--- device.lua
++++ device.lua
+@@ -1033,6 +1033,10 @@
+     return PocketBook970
+ elseif codename == "1030" then
+     return PocketBook1030
++elseif codename == "5084" then
++    -- Experimental PocketBook Q uses the standard InkView display and input paths.
++    return PocketBook:extend{ model = "PB5084", display_dpi = 300,
++        hasNaturalLight = yes, ota_model = "pocketbookhf" }
+ elseif codename == "1040" then
+     return PocketBook1040
+ elseif codename == "Color Lux" then

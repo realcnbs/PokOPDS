@@ -1,0 +1,17 @@
+--- ssl.lua
++++ ssl.lua
+@@ -395,6 +395,14 @@
+ --
+ local function checkhostname(cert, hostname)
+   local subject, ext
++  -- Numeric hosts require an IP subjectAltName, never a CN or a DNS name.
++  if hostname:match("^%d+%.%d+%.%d+%.%d+$") or hostname:find(":", 1, true) then
++    local names = (cert:extensions() or {})["2.5.29.17"] or {}
++    for _, ip in ipairs(names.iPAddress or {}) do
++      if ip:lower() == hostname:lower() then return true end
++    end
++    return false
++  end
+   subject = cert:subject()
+   for i, v in ipairs(subject) do
+     if v.name == "commonName" then
