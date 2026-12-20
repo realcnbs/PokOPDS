@@ -4,6 +4,8 @@
 
 [Download the latest release](https://github.com/realcnbs/PokOPDS/releases/latest) · [Screenshots and installation](https://pokopds.com/) · [Report a problem](https://github.com/realcnbs/PokOPDS/issues)
 
+**Using a Kobo?** [BokOPDS](https://github.com/realcnbs/BokOPDS) lets you browse catalogs and download books from your Kobo home screen.
+
 - Browse OPDS 1 and 2 catalogs, filter by language and bookmark any catalog page.
 - Read descriptions, choose a format and select books across pages.
 - Save books directly to your library. No separate KOReader installation is required.
