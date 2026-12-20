@@ -11,6 +11,7 @@
           <a class="button button-primary" href="{{ $releaseUrl }}" data-track="hero_download">Download PokOPDS</a>
           <a class="button button-secondary" href="#install" data-track="installation">Installation guide</a>
         </div>
+        <p>Using a Kobo? <a class="text-link" href="https://bokopds.com/" data-track="bokopds">Try BokOPDS</a></p>
       </div>
       <figure class="hero-screen">
         <img src="{{ $asset('/assets/screenshots/selection.webp') }}" alt="Persuasion and Northanger Abbey selected in a list of Jane Austen novels" width="758" height="1024" fetchpriority="high">
