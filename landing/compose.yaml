@@ -1,0 +1,14 @@
+services:
+  landing:
+    build: .
+    ports:
+      - "8081:80"
+    environment:
+      APP_KEY: "${APP_KEY:?Set APP_KEY in .env}"
+      APP_URL: "http://localhost:8081"
+      POKOPDS_SITE_URL: "http://localhost:8081"
+      MATOMO_URL: "${MATOMO_URL:-}"
+      MATOMO_SITE_ID: "${MATOMO_SITE_ID:-}"
+      MATOMO_REQUIRE_CONSENT: "true"
+      MATOMO_USE_COOKIES: "false"
+    restart: unless-stopped

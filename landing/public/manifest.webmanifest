@@ -1,0 +1,17 @@
+{
+  "name": "PokOPDS",
+  "short_name": "PokOPDS",
+  "description": "Browse OPDS catalogs and download books on supported PocketBook e-readers.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f3efe5",
+  "theme_color": "#171714",
+  "icons": [
+    {
+      "src": "/assets/pokopds-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

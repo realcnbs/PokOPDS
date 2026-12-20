@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title desc">
+  <title id="title">PokOPDS</title>
+  <desc id="desc">OPDS catalogs on PocketBook e-readers</desc>
+  <rect width="1200" height="630" fill="#f4f5f1"/>
+  <rect x="66" y="64" width="1068" height="502" rx="18" fill="#fafbf8" stroke="#c8cdc5" stroke-width="2"/>
+  <g transform="translate(104 100)">
+    <rect width="58" height="58" rx="10" fill="#245d48"/>
+    <path d="M15 14h21c6 0 10 4 10 10v23H25c-6 0-10-4-10-10V14Z" fill="none" stroke="#f5f7f3" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M25 14v23c-6 0-10 4-10 10M31 25h10M31 33h10" fill="none" stroke="#f5f7f3" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <text x="184" y="142" fill="#20231f" font-family="sans-serif" font-size="38" font-weight="700">PokOPDS</text>
+  <text x="104" y="320" fill="#20231f" font-family="sans-serif" font-size="78" font-weight="700">OPDS catalogs on</text>
+  <text x="104" y="408" fill="#20231f" font-family="sans-serif" font-size="78" font-weight="700">your PocketBook</text>
+  <text x="108" y="490" fill="#5d625b" font-family="sans-serif" font-size="31">Open-source catalog browsing and downloads.</text>
+</svg>

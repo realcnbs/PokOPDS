@@ -1,0 +1,17 @@
+/.env
+/.phpunit.cache
+/.phpunit.result.cache
+/.idea
+/.vscode
+/bootstrap/cache/*.php
+/storage/*.key
+/storage/framework/cache/data/*
+/storage/framework/sessions/*
+/storage/framework/testing/*
+/storage/framework/views/*
+/storage/logs/*
+/vendor
+public/hot
+public/storage
+Thumbs.db
+.DS_Store

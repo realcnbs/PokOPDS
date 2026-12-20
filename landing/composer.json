@@ -1,0 +1,35 @@
+{
+    "$schema": "https://getcomposer.org/schema.json",
+    "name": "pokopds/landing",
+    "type": "project",
+    "description": "Public website for the PokOPDS open-source e-reader catalog client.",
+    "license": "AGPL-3.0-or-later",
+    "require": {
+        "php": "^8.3",
+        "laravel/framework": "^13.0"
+    },
+    "autoload": {
+        "exclude-from-classmap": [
+            "vendor/league/flysystem/src/Local/"
+        ],
+        "psr-4": {
+            "App\\": "app/"
+        }
+    },
+    "scripts": {
+        "post-autoload-dump": [
+            "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
+            "@php artisan package:discover --ansi"
+        ]
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "preferred-install": "dist",
+        "sort-packages": true,
+        "platform": {
+            "php": "8.4.27"
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
