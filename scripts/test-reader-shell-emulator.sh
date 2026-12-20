@@ -113,9 +113,11 @@ cp "${project_dir}/reader-shell/emulator/settings.reader.lua" \
     "${test_root}/ui-profile/settings.reader.lua"
 POKOPDS_EMULATOR_PROFILE="${test_root}/ui-profile" \
 POKOPDS_VIDEO_DRIVER=x11 \
+POKOPDS_SCAN_REQUEST="${test_root}/scan.pending" \
 POKOPDS_SELF_TEST="${test_root}/ui-self-test.txt" \
     "${project_dir}/scripts/run-reader-shell-emulator.sh"
 grep -F "reader-shell-self-test: ok" "${test_root}/ui-self-test.txt" >/dev/null
+test -f "${test_root}/scan.pending"
 
 mkdir -p "${test_root}/cancel-profile"
 cp "${project_dir}/reader-shell/emulator/settings.reader.lua" \

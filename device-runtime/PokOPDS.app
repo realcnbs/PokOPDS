@@ -7,6 +7,7 @@ unset KO_PATH_OPEN_BOOK POKOPDS_ALLOW_INSECURE_LOOPBACK
 export LC_ALL=en_US.UTF-8
 export POKOPDS_LIBRARY_ROOT=/mnt/ext1/Books
 export POKOPDS_DOWNLOAD_DIR="$POKOPDS_LIBRARY_ROOT/PokOPDS"
+export POKOPDS_SCAN_REQUEST="$base/scan.pending"
 export KO_HOME=/mnt/ext1/system/config/pokopds
 
 # A 64-bit kernel can still run 32-bit InkView. Check the loader and actual library.
@@ -29,15 +30,15 @@ if [ -z "$runtime" ]; then
 fi
 
 cd "$runtime"
-export LD_LIBRARY_PATH="$runtime/libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export SSL_CERT_FILE="$runtime/data/ca-bundle.crt"
 [ -s "$SSL_CERT_FILE" ] || { echo "Missing certificate bundle" > "$log"; exit 1; }
 temp=$(mktemp -d /tmp/pokopds.XXXXXX)
 export KO_EXIT_CODE="$temp/exit"
-trap 'rm -f "$KO_EXIT_CODE" "$temp/error"; rmdir "$temp"' EXIT
+trap 'rm -f "$KO_EXIT_CODE" "$temp/error" "$temp/scan"; rmdir "$temp"' EXIT
 # InkView destructors may override the process exit status. Device:exit records it.
 echo "Starting PokOPDS ($target)" > "$log"
-./luajit pokopds.lua > /dev/null 2>"$temp/error" &
+LD_LIBRARY_PATH="$runtime/libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+    ./luajit pokopds.lua > /dev/null 2>"$temp/error" &
 pid=$!
 trap 'kill -TERM "$pid" 2>/dev/null || true' HUP INT TERM
 status=0
@@ -55,5 +56,43 @@ if [ "$status" != 0 ]; then
     else
         echo "Runtime failed ($status)" >> "$log"
     fi
+fi
+
+refresh_library() {
+    scanner=/ebrmain/bin/scanner.app
+    [ -x "$scanner" ] || scanner=/ebrmain/cramfs/bin/scanner.app
+    [ -x "$scanner" ] || { echo "Library scanner unavailable"; return; }
+    if pidof scanner.app >/dev/null 2>&1; then
+        echo "Library scanner busy, retrying on next exit"
+        return
+    fi
+    # Consume this session's request before starting so later downloads queue another pass.
+    rm -f "$POKOPDS_SCAN_REQUEST" || return
+    "$scanner" </dev/null >"$temp/scan" 2>&1 &
+    scan_pid=$!
+    trap 'kill -TERM "$scan_pid" 2>/dev/null || true; remaining=0' HUP INT TERM
+    # Some scanners stay alive after reporting completion. Only stop our own child.
+    remaining=120
+    while kill -0 "$scan_pid" 2>/dev/null; do
+        if grep -q 'Scan finished' "$temp/scan" || [ "$remaining" -eq 0 ]; then
+            kill -TERM "$scan_pid" 2>/dev/null || break
+            sleep 1
+            kill -KILL "$scan_pid" 2>/dev/null || true
+            break
+        fi
+        sleep 1
+        remaining=$((remaining - 1))
+    done
+    wait "$scan_pid" 2>/dev/null || true
+    trap - HUP INT TERM
+    if grep -q 'Scan finished' "$temp/scan"; then
+        echo "Library scan finished"
+    else
+        echo "Library scan unconfirmed"
+    fi
+}
+
+if [ "$status" = 0 ] && [ -f "$POKOPDS_SCAN_REQUEST" ]; then
+    refresh_library >>"$log" || true
 fi
 exit "$status"

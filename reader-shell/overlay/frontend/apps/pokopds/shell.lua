@@ -2195,6 +2195,12 @@ end
 -- BookReady is optional. A missing notification must never undo a completed download.
 function Shell:bookSaved(path)
     if not Device:isPocketBook() then return end
+    -- Some firmware accepts BookReady without updating Library's folder view.
+    local request = os.getenv("POKOPDS_SCAN_REQUEST")
+    if request and not self.scan_requested then
+        local marker = io.open(request, "w")
+        if marker then self.scan_requested = marker:close() end
+    end
     pcall(function()
         local inkview = require("ffi/inkview")
         inkview.BookReady(path)

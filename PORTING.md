@@ -6,7 +6,9 @@ Investigated 2026-12-20. The Era PB700 is the first test device. Target current 
 
 ## Release status
 
-Version `0.1.0` hides the runtime from Library scans using a [dot-prefixed folder](https://github.com/koreader/koreader/issues/9030). It includes both ARM runtimes, an isolated launcher, a timed prompt for slow catalog and search requests, D-pad focus and a best-effort InkView `BookReady` notification. See [installation and rollback](README.md). No scanner process or library database is modified.
+Version `0.1.0` hides the runtime from Library scans using a [dot-prefixed folder](https://github.com/koreader/koreader/issues/9030). It includes both ARM runtimes, an isolated launcher, a timed prompt for slow catalog and search requests, D-pad focus and a best-effort InkView `BookReady` notification. See [installation and rollback](README.md).
+
+On the Era, USB inspection confirmed that an EPUB and two FB2 archives were saved but absent from the Library index after `BookReady`. Starting with `0.1.1`, completed downloads also request one firmware scan on exit. The launcher defers if the scanner is busy and waits up to two minutes for its own scanner to report completion. It never edits the Library database. Indexing on the Era still needs an on-device check.
 
 The model test exercises 27 identifier strings, including aliases, with a simulated InkView model response. Package and emulator tests cover runtime selection, HTTPS, OPDS feeds, navigation, download cancellation, process cleanup and seven screen sizes. The live catalog check reached Project Gutenberg, Standard Ebooks, textos.info and Gallica. Internet Archive timed out. The configured ManyBooks URL used HTTP and was rejected.
 

@@ -19,7 +19,7 @@
 3. Eject safely, connect to Wi-Fi in PocketBook settings, and open **Apps → User’s → PokOPDS**. If it fails to open, check `applications/.pokopds/launch.log` over USB.
 4. Add an HTTPS catalog URL. Local catalogs work without public internet access if the reader can reach the server and verify its certificate. Enter the username and password in their separate fields. Saved credentials are readable by anyone with access to the reader's storage. Avoid reusing a sensitive password.
 5. Browse, search or bookmark a page. Tap a title to download a format, or select multiple books. Use the page buttons to scroll. On directional controls, use arrows to move focus and OK to select. Press Return to close the keyboard after editing.
-6. Find books in **Books/PokOPDS** or your chosen folder inside Books. PokOPDS asks the firmware to index each completed file when available. If a title is absent in Library, open it from the folder view. Library refresh behavior varies by firmware.
+6. Exit PokOPDS after downloading. Open **Library → Folders → Books → PokOPDS** or your chosen folder inside Books. PokOPDS requests one firmware scan on exit for all new downloads. Give the Library time to refresh. If the folder still looks empty, check it over USB before downloading again. The launcher records the scan result in `applications/.pokopds/launch.log`.
 
 If a catalog or search takes 15 seconds, PokOPDS asks whether to keep waiting. Choose **Wait longer** within 15 seconds to keep the same request running. The prompt returns after another 30 seconds. You can cancel at any time. Each request stops after three minutes at most.
 
