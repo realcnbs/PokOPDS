@@ -8,7 +8,7 @@
   "theme_color": "#171714",
   "icons": [
     {
-      "src": "/assets/pokopds-mark.svg",
+      "src": "/assets/pokopds-mark.svg?v=20261229-3",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"

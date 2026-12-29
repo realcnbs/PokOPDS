@@ -33,7 +33,7 @@
     <section class="section" id="screens" data-section="screens" aria-labelledby="screens-title">
       <div class="section-heading">
         <h2 id="screens-title">Inside PokOPDS</h2>
-        <p>Explore PokOPDS 0.2.0, including download progress and signed app updates. The screenshots use sample catalogs.</p>
+        <p>Explore PokOPDS, including download progress and signed app updates. The screenshots use sample catalogs.</p>
       </div>
       <div class="screen-tour">
         <figure class="tour-preview" aria-live="polite">
@@ -83,6 +83,7 @@
       <div class="install-links">
         <a class="button button-primary" href="{{ $releaseUrl }}" data-track="install_download">Download latest release</a>
         <a class="text-link" href="{{ $repositoryUrl }}#install-and-try-it">Setup, upgrades and removal</a>
+        <a class="text-link" href="{{ $repositoryUrl }}#optional-launcher-icon">Add the po icon on PocketBook Era</a>
       </div>
     </section>
     <section class="section project" data-section="project" aria-labelledby="project-title">

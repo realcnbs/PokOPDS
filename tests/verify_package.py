@@ -1,6 +1,7 @@
 """Inspect ZIP paths, native loaders and both self-contained application trees."""
 from pathlib import Path, PurePosixPath
 import stat
+import struct
 import subprocess
 import sys
 from zipfile import ZipFile
@@ -28,6 +29,10 @@ with ZipFile(sys.argv[1]) as archive:
     for notice in ("LICENSE", "THIRD_PARTY.md"):
         assert archive.getinfo("applications/.pokopds/" + notice).file_size > 0
     root = Path(__file__).resolve().parents[1]
+    for icon in ("desktop_app_pokopds.bmp", "desktop_app_pokopds_f.bmp"):
+        bmp = archive.read("applications/.pokopds/" + icon)
+        assert bmp == (root / "assets" / icon).read_bytes()
+        assert bmp[:2] == b"BM" and struct.unpack_from("<iiHHI", bmp, 18) == (100, 100, 1, 8, 0)
     base = subprocess.check_output([sys.executable, root / "scripts/build-app-update.py", "--base-id"])
     public_key = (root / "reader-shell/overlay/app-update.pub").read_bytes()
     assert len(bytes.fromhex(public_key.decode())) == 32

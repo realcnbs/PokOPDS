@@ -21,6 +21,7 @@ scripts/assemble-reader-shell.sh "$stage/desktop"
 )
 cp device-runtime/PokOPDS.app "$stage/applications/"
 cp VERSION LICENSE THIRD_PARTY.md "$app/"
+cp assets/desktop_app_pokopds.bmp assets/desktop_app_pokopds_f.bmp "$app/"
 cp -R vendor/lucide "$app/"
 cache="$PWD/build/runtime-cache"
 fetch "$cache/koreader.tar.gz" "https://codeload.github.com/koreader/koreader/tar.gz/$RUNTIME_COMMIT" "$RUNTIME_SOURCE_SHA256"
@@ -37,7 +38,7 @@ python3 tests/verify_package.py "$stage/$name.zip"
 # Preserve the exact build inputs when upstream rotates the nightly downloads.
 tar --owner=0 --group=0 --exclude=__pycache__ --exclude='*.pyc' -czf "$stage/$name-source.tar.gz" \
     LICENSE VERSION README.md PORTING.md THIRD_PARTY.md .gitignore \
-    scripts tests device-runtime reader-shell vendor/lucide assets/menu-book.png \
+    scripts tests device-runtime reader-shell vendor/lucide assets \
     build/runtime-cache/koreader.tar.gz build/runtime-cache/koreader-base.tar.gz \
     build/runtime-cache/crengine.tar.gz build/runtime-cache/koreader-fonts.tar.gz \
     build/runtime-cache/koreader-pocketbook-"$RUNTIME_VERSION".tar.xz \

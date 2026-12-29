@@ -1,4 +1,4 @@
-# PokOPDS
+# <img src="assets/menu-book-active.svg" width="36" height="36" alt=""> PokOPDS
 
 **A better way to browse OPDS catalogs on your PocketBook.** If the built-in app feels clunky, PokOPDS lets you jump straight to a favorite author, search across a catalog and download several books at once. Keep reading in the PocketBook app you already use.
 
@@ -15,15 +15,35 @@
 ## Install and try it
 
 1. Back up your books and settings. Check the ZIP against the matching SHA256SUMS on your computer.
-2. Connect over USB. Extract the ZIP on the computer, then merge its entire `applications` directory into the reader's USB root. Keep all other apps. Enable **Show hidden files** to confirm both `applications/PokOPDS.app` and `applications/.pokopds/` were copied. The hidden folder keeps runtime files such as licenses out of Library scans.
-3. Eject safely, connect to Wi-Fi in PocketBook settings, and open **Apps → User’s → PokOPDS**. If it fails to open, check `applications/.pokopds/launch.log` over USB.
+2. Connect over USB. Extract the ZIP on the computer, then merge its entire `applications` directory into the reader's USB root. Keep all other apps. Enable **Show hidden files** to confirm both `applications/PokOPDS.app` and `applications/.pokopds/` were copied. The hidden folder keeps runtime files such as licenses out of Library scans. To show the **po** icon in **General** on an Era, follow the [optional launcher setup](#optional-launcher-icon) before ejecting.
+3. Eject safely, connect to Wi-Fi in PocketBook settings, and open **Apps → User’s → PokOPDS** (or **General → PokOPDS** if you added the icon). If it fails to open, check `applications/.pokopds/launch.log` over USB.
 4. Add an HTTPS catalog URL. Local catalogs work without public internet access if the reader can reach the server and verify its certificate. Enter the username and password in their separate fields. Saved credentials are readable by anyone with access to the reader's storage. Avoid reusing a sensitive password.
 5. Browse, search or bookmark a page. Tap a title to download a format, or select multiple books. Use the page buttons to scroll. On directional controls, use arrows to move focus and OK to select. Press Return to close the keyboard after editing.
 6. Exit PokOPDS after downloading. Open **Library → Folders → Books → PokOPDS** or your chosen folder inside Books. PokOPDS requests one firmware scan on exit for all new downloads. Give the Library time to refresh. If the folder still looks empty, check it over USB before downloading again. The launcher records the scan result in `applications/.pokopds/launch.log`.
 
 If a catalog or search takes 15 seconds, PokOPDS asks whether to keep waiting. Choose **Wait longer** within 15 seconds to keep the same request running. The prompt returns after another 30 seconds. You can cancel at any time. Each request stops after three minutes at most.
 
-## Downloads in 0.2.0
+## Optional launcher icon
+
+PocketBook can show a generic icon and `@PokOPDS` under **User's**. The installer leaves your shared app layout alone. The steps below were tested on an Era PB700 running firmware 6.10.3209 with version 7 of `system/config/desktop/view.json`. Skip them if the file or layout differs, or if the icon already works.
+
+1. Confirm that both `desktop_app_pokopds.bmp` and `desktop_app_pokopds_f.bmp` are in `applications/.pokopds/`. For the original 0.2.0 ZIP, copy them from [assets](assets/) first.
+2. Back up `system/config/desktop/view.json` to your computer. Add this entry inside the existing `applications` object, keeping the other entries and separating them with commas.
+
+   ```json
+   "U_PokOPDS": {
+     "path": "/mnt/ext1/applications/PokOPDS.app",
+     "title": "PokOPDS",
+     "icon": { "path": "applications/.pokopds/desktop_app_pokopds.bmp" },
+     "focused_icon": { "path": "applications/.pokopds/desktop_app_pokopds_f.bmp" }
+   }
+   ```
+
+3. In `view.groups`, add `"U_PokOPDS"` once to the `apps` list for `@General`. Save, safely eject and restart the reader if the menu has not refreshed.
+
+To undo this or uninstall, remove the entry from both places. If the menu fails to load, restore the backup.
+
+## Downloads
 
 The progress screen shows bytes received and a percentage when the catalog provides a size. You can cancel a single download or the remaining queue. Books already saved stay on the reader.
 
@@ -35,9 +55,9 @@ When a book cover comes from a different server, PokOPDS asks before contacting 
 
 ## App updates
 
-Install the first updater-enabled version (0.2.0) over USB. Open **Settings → App updates → Check for updates** to check GitHub. Optional daily checks run when you open the app with Wi-Fi connected. They are off by default. Installation always needs your approval.
+Install PokOPDS 0.2.1 over USB to get the new launcher icons. Open **Settings → App updates → Check for updates** to check GitHub. Optional daily checks run when you open the app with Wi-Fi connected. They are off by default. Installation always needs your approval.
 
-PokOPDS verifies the signature and compatibility of an app update before restarting. If the update fails to start, open PokOPDS again to return to the previous working version. Changes to the runtime, launcher or verification key require a USB installation.
+PokOPDS verifies the signature and compatibility of an app update before restarting. If the update fails to start, open PokOPDS again to return to the previous working version. Changes to the runtime, launcher, icons or verification key require a USB installation.
 
 ![App update settings](docs/assets/screenshots/app-updates.webp)
 
@@ -49,7 +69,7 @@ PokOPDS verifies the signature and compatibility of an app update before restart
 
 **Upgrading from alpha.1 or alpha.2?** Move the old visible `applications/pokopds/` folder to your computer first. Leaving it on the reader lets Library keep scanning it. Existing entries may remain until Library refreshes.
 
-To uninstall, remove `applications/PokOPDS.app` and `applications/.pokopds/`. Remove `system/config/pokopds/` separately to erase settings, credentials and cache. Keep the Books directory.
+To uninstall, undo any [custom launcher entry](#optional-launcher-icon), then remove `applications/PokOPDS.app` and `applications/.pokopds/`. Remove `system/config/pokopds/` separately to erase settings, credentials and cache. Keep the Books directory.
 
 ## Build and test
 

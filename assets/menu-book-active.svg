@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>PokOPDS</title>
+  <rect x="0" y="0" width="64" height="64" rx="12"/>
+  <g fill="white" transform="translate(6 6) scale(.8125)">
+    <path fill-rule="evenodd" d="M2 20Q2 18 4 18H16A14 14 0 1 1 11 45.08V56Q11 58 9 58H4Q2 58 2 56Z
+      M9.5 32a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0-13 0Z"/>
+    <path fill-rule="evenodd" d="M34 32a14 14 0 1 0 28 0a14 14 0 1 0-28 0Z
+      M41.5 32a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0-13 0Z"/>
+  </g>
+</svg>
