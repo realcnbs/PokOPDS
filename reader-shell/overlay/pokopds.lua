@@ -63,8 +63,18 @@ require("document/canvascontext"):init(Device)
 require("ui/bidi").setup(language)
 
 local UIManager = require("ui/uimanager")
+local Update = require("pokopds_update")
+Update.boot()
 local PokOPDS = require("apps/pokopds/main")
 PokOPDS:show()
+if Update.testing then
+    -- Promote only after the new application has entered its event loop.
+    UIManager:scheduleIn(2, function()
+        if not Update.confirmBoot() then
+            require("logger").warn("Could not confirm PokOPDS app update")
+        end
+    end)
+end
 local exit_code = UIManager:run()
 
 Device:exit()

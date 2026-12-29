@@ -1,4 +1,5 @@
 local OPDSParser = require("apps/pokopds/opdsparser")
+local downloadSpace = require("apps/pokopds/download_space")
 local SecureHttp = require("apps/pokopds/secure_http")
 local socket_url = require("socket.url")
 local util = require("util")
@@ -313,6 +314,7 @@ local function parseAtom(document, source_url)
                     href = href,
                     type = media_type,
                     title = link.title,
+                    length = numberValue(link.length),
                     book_title = item.title,
                     book_author = item.author,
                 })
@@ -327,6 +329,7 @@ local function parseAtom(document, source_url)
                     href = href,
                     type = media_type,
                     title = link.title,
+                    length = numberValue(link.length),
                     book_title = item.title,
                     book_author = item.author,
                 })
@@ -458,6 +461,7 @@ local function parseJSON(document, source_url)
                         href = href,
                         type = link.type,
                         title = link.title,
+                        length = numberValue(link.length),
                         book_title = item.title,
                         book_author = item.author,
                     })
@@ -545,25 +549,49 @@ end
 
 local MAX_FILENAME_BYTES = 180
 
-local book_extensions = {
-    epub=true, pdf=true, fb2=true, mobi=true, txt=true, htm=true, html=true,
-    cbz=true, cbr=true, djvu=true, doc=true, docx=true, rtf=true, azw3=true,
+function CatalogService.formatBytes(value)
+    local bytes = tonumber(value) or 0
+    if bytes >= 1024 * 1024 * 1024 then
+        return string.format("%.1f GB", bytes / (1024 * 1024 * 1024))
+    elseif bytes >= 1024 * 1024 then
+        return string.format("%.1f MB", bytes / (1024 * 1024))
+    elseif bytes >= 1024 then
+        return string.format("%.1f KB", bytes / 1024)
+    end
+    return string.format("%d B", bytes)
+end
+
+local formats = {
+    [".epub"] = "EPUB", [".pdf"] = "PDF",
+    [".fb2"] = "FB2", [".fb2.zip"] = "FB2", [".mobi"] = "MOBI",
+    [".html"] = "HTML", [".html.zip"] = "HTML", [".txt"] = "TXT", [".txt.zip"] = "TXT",
+}
+local media_extensions = {
+    ["application/epub+zip"] = ".epub", ["application/epub"] = ".epub",
+    ["application/pdf"] = ".pdf",
+    ["application/fb2+zip"] = ".fb2.zip", ["application/x-zip-compressed-fb2"] = ".fb2.zip",
+    ["application/x-fictionbook+xml"] = ".fb2", ["application/fb2+xml"] = ".fb2",
+    ["application/fb2"] = ".fb2", ["application/x-mobipocket-ebook"] = ".mobi",
+    ["text/html"] = ".html", ["application/xhtml+xml"] = ".html", ["text/plain"] = ".txt",
 }
 
-local function extensionFor(media_type, remote_url)
-    local media = tostring(media_type or ""):lower()
-    if media:find("epub", 1, true) then return ".epub" end
-    if media:find("pdf", 1, true) then return ".pdf" end
-    if media:find("fb2+zip", 1, true) then return ".fb2.zip" end
-    if media:find("fb2", 1, true) then return ".fb2" end
-    if media:find("mobipocket", 1, true) then return ".mobi" end
-    if media:find("html", 1, true) then return ".html" end
-    if media:find("text/plain", 1, true) then return ".txt" end
-    local parsed = socket_url.parse(remote_url or "") or {}
+-- Only a known format can supply a filename suffix. Catalog titles are display text.
+local function extensionFor(acquisition)
+    local media = tostring(acquisition.type or ""):lower():match("^%s*([^;%s]*)")
+    local extension = media_extensions[media]
+    local parsed = socket_url.parse(acquisition.href or "") or {}
     local path = util.urlDecode(parsed.path or ""):lower()
-    local extension = path:match("%.([%w]+)$")
-    return path:match("(%.fb2%.zip)$") or path:match("(%.html%.zip)$") or
-        path:match("(%.txt%.zip)$") or (book_extensions[extension] and "." .. extension) or ".book"
+    if extension then return extension end
+    if media ~= "" and media ~= "application/octet-stream" and media ~= "application/zip" then
+        return nil
+    end
+    local suffix = path:match("(%.[%w]+%.zip)$")
+        or path:match("(%.[%w]+)$")
+    return formats[suffix] and suffix
+end
+
+function CatalogService.formatName(acquisition)
+    return formats[extensionFor(acquisition)]
 end
 
 local function truncateUtf8Bytes(value, maximum)
@@ -604,7 +632,7 @@ local function filenameBase(acquisition)
         local parsed = socket_url.parse(acquisition.href or "") or {}
         base = cleanFilenamePart(util.urlDecode(
             (parsed.path or ""):match("([^/]+)$") or "Book"))
-        local known_extension = extensionFor(acquisition.type, acquisition.href)
+        local known_extension = extensionFor(acquisition)
         if base:lower():sub(-#known_extension) == known_extension then
             base = base:sub(1, -#known_extension - 1)
         end
@@ -615,7 +643,8 @@ end
 
 local function availablePath(directory, acquisition)
     local lfs = require("libs/libkoreader-lfs")
-    local extension = extensionFor(acquisition.type, acquisition.href)
+    local extension = extensionFor(acquisition)
+    if not extension then return nil end
     local original_base = filenameBase(acquisition)
     local sequence = 1
     while true do
@@ -630,7 +659,8 @@ local function availablePath(directory, acquisition)
 end
 
 function CatalogService.suggestedFilename(acquisition)
-    local extension = extensionFor(acquisition.type, acquisition.href)
+    local extension = extensionFor(acquisition)
+    if not extension then return nil end
     local base = truncateUtf8Bytes(filenameBase(acquisition),
         MAX_FILENAME_BYTES - #extension):gsub("[%.%s]+$", "")
     return (base ~= "" and base or "Book") .. extension
@@ -670,6 +700,7 @@ function CatalogService.planDownload(acquisition, directory)
     local planned = {}
     for key, value in pairs(acquisition or {}) do planned[key] = value end
     planned.destination_path = availablePath(directory, planned)
+    if not planned.destination_path then return nil, "Unsupported book format" end
     planned.partial_path = planned.destination_path .. ".pokopds.part"
     return planned
 end
@@ -681,29 +712,45 @@ function CatalogService.downloadTask(acquisition, directory, username, password,
         if not safe then return { ok = false, error = err } end
         local created, create_error = util.makePath(directory)
         if not created then return { ok = false, error = create_error } end
-        local _, _, available = require("ffi/util").df(directory)
-        if available and available <= 0 then return { ok = false, error = "Storage is full" } end
-        local final_path = acquisition.destination_path or availablePath(directory, acquisition)
-        local partial_path = acquisition.partial_path or (final_path .. ".pokopds.part")
+        local planned = acquisition.destination_path and acquisition
+            or CatalogService.planDownload(acquisition, directory)
+        local extension = extensionFor(acquisition)
+        if not planned or not extension then return { ok = false, error = "Unsupported book format" } end
+        local final_path, partial_path = planned.destination_path, planned.partial_path
+        local validation = require("apps/pokopds/book_validation")
         os.remove(partial_path)
+
+        local budget = downloadSpace(directory)
+        if budget <= 0 then return { ok = false, error = "Not enough free space for download" } end
+        if extension == ".epub" or extension:sub(-4) == ".zip" then
+            budget = math.min(budget, validation.MAX_BYTES)
+        elseif extension == ".fb2" or extension == ".html" then
+            budget = math.min(budget, validation.MAX_ENTRY)
+        end
         local response = SecureHttp.request({
             url = acquisition.href,
             output_path = partial_path,
-            max_bytes = available,
             username = username,
             password = password,
             auth_origin = auth_origin or acquisition.href,
             block_timeout = 15,
             total_timeout = 300,
+            max_bytes = budget,
         })
         if not response.ok then
             os.remove(partial_path)
             return { ok = false, error = response.error }
         end
-        local size = lfs.attributes(partial_path, "size") or 0
-        if size == 0 or lfs.symlinkattributes(final_path, "mode") then
+        local size = lfs.attributes(partial_path, "size")
+        if not size or size == 0 then
             os.remove(partial_path)
-            return { ok = false, error = size == 0 and "Empty book" or "Destination already exists" }
+            return { ok = false, error = "Downloaded file is empty or missing" }
+        end
+        local result = validation.validateFile(partial_path, extension, size)
+        if not result.ok or lfs.symlinkattributes(final_path, "mode") then
+            os.remove(partial_path)
+            return { ok = false, error = result.ok and "Destination already exists" or
+                "Book rejected: " .. result.error }
         end
         local renamed, rename_error = os.rename(partial_path, final_path)
         if not renamed then
@@ -714,23 +761,25 @@ function CatalogService.downloadTask(acquisition, directory, username, password,
     end
 end
 
-function CatalogService.coverTask(remote_url, destination, username, password, auth_origin)
+function CatalogService.coverTask(remote_url, destination, username, password, auth_origin, approval)
     return function()
         local partial = destination .. COVER_PART_SUFFIX
         os.remove(partial)
         local response = SecureHttp.request({
-            url = remote_url,
+            url = approval and approval.url or remote_url,
+            redirects = approval and approval.redirects,
+            approved_origin = approval and approval.origin or auth_origin,
             output_path = partial,
             username = username,
             password = password,
-            auth_origin = auth_origin or remote_url,
+            auth_origin = assert(auth_origin),
             block_timeout = 15,
             total_timeout = 90,
             max_bytes = 8 * 1024 * 1024,
         })
         if not response.ok then
             os.remove(partial)
-            return { ok = false, error = response.error }
+            return response
         end
         local valid, validation_error = validateCoverFile(partial)
         if not valid then
@@ -755,18 +804,6 @@ function CatalogService.cleanupCoverPartFiles(directory)
             os.remove(directory .. "/" .. name)
         end
     end
-end
-
-function CatalogService.formatName(acquisition)
-    local media_type = (acquisition.type or ""):lower()
-    if media_type:find("epub", 1, true) then return "EPUB" end
-    if media_type:find("pdf", 1, true) then return "PDF" end
-    if media_type:find("fb2", 1, true) then return "FB2" end
-    if media_type:find("mobipocket", 1, true) then return "MOBI" end
-    if media_type:find("html", 1, true) then return "HTML" end
-    if media_type:find("text/plain", 1, true) then return "TXT" end
-    if acquisition.title and acquisition.title ~= "" then return acquisition.title:upper() end
-    return "FILE"
 end
 
 return CatalogService

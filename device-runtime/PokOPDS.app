@@ -30,6 +30,7 @@ if [ -z "$runtime" ]; then
 fi
 
 cd "$runtime"
+export POKOPDS_COMPATIBILITY_TARGET="$target"
 export SSL_CERT_FILE="$runtime/data/ca-bundle.crt"
 [ -s "$SSL_CERT_FILE" ] || { echo "Missing certificate bundle" > "$log"; exit 1; }
 temp=$(mktemp -d /tmp/pokopds.XXXXXX)
@@ -37,18 +38,23 @@ export KO_EXIT_CODE="$temp/exit"
 trap 'rm -f "$KO_EXIT_CODE" "$temp/error" "$temp/scan"; rmdir "$temp"' EXIT
 # InkView destructors may override the process exit status. Device:exit records it.
 echo "Starting PokOPDS ($target)" > "$log"
-LD_LIBRARY_PATH="$runtime/libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-    ./luajit pokopds.lua > /dev/null 2>"$temp/error" &
-pid=$!
-trap 'kill -TERM "$pid" 2>/dev/null || true' HUP INT TERM
-status=0
-wait "$pid" || status=$?
-trap - HUP INT TERM
-if [ -s "$KO_EXIT_CODE" ]; then
-    status=$(cat "$KO_EXIT_CODE")
-elif [ "$status" = 0 ]; then
-    status=1
-fi
+# Only the UI can request one restart, after a verified update has been saved.
+for attempt in first retry; do
+    rm -f "$KO_EXIT_CODE"
+    LD_LIBRARY_PATH="$runtime/libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+        ./luajit pokopds.lua > /dev/null 2>"$temp/error" &
+    pid=$!
+    trap 'kill -TERM "$pid" 2>/dev/null || true' HUP INT TERM
+    status=0
+    wait "$pid" || status=$?
+    trap - HUP INT TERM
+    if [ -s "$KO_EXIT_CODE" ]; then
+        status=$(cat "$KO_EXIT_CODE")
+    elif [ "$status" = 0 ]; then
+        status=1
+    fi
+    [ "$status" = 85 ] || break
+done
 if [ "$status" != 0 ]; then
     # Record a diagnostic category without persisting URLs, book titles or credentials.
     if grep -q 'unrecognized PocketBook model' "$temp/error"; then

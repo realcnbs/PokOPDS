@@ -65,6 +65,8 @@ mv "${work_dir}/autosuspend.koplugin" "${work_dir}/runtime/plugins/"
 mkdir -p "${work_dir}/runtime/frontend/apps/filemanager"
 mv "${work_dir}/service-support/apps/filemanager/filemanagerutil.lua" \
     "${work_dir}/runtime/frontend/apps/filemanager/filemanagerutil.lua"
+python3 "$project_dir/scripts/build-app-update.py" --base-id > "$work_dir/runtime/APP_BASE"
+cp "$project_dir/VERSION" "$work_dir/runtime/VERSION"
 chmod +x "${work_dir}/runtime/pokopds.lua"
 
 if [ "$output_dir" = "$project_dir/build/reader-shell-emulator" ]; then

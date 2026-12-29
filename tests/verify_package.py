@@ -1,6 +1,7 @@
 """Inspect ZIP paths, native loaders and both self-contained application trees."""
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 import stat
+import subprocess
 import sys
 from zipfile import ZipFile
 
@@ -20,21 +21,30 @@ with ZipFile(sys.argv[1]) as archive:
         assert name in ("applications/", "applications/PokOPDS.app") or name.startswith("applications/.pokopds/"), name
         assert path.name not in ("settings.reader.lua", "reader.lua", "launch.log", "dropbear",
                                  "scp", "sftp-server", "dbclient", "update_once.marker"), name
-        assert not name.endswith((".part", ".orig", ".rej")), name
+        assert not name.endswith((".part", ".orig", ".rej", ".pem", ".epub")), name
     launcher = "applications/PokOPDS.app"
     assert archive.getinfo(launcher).external_attr >> 16 & 0o111
     assert archive.read(launcher).startswith(b"#!/bin/sh\n")
     for notice in ("LICENSE", "THIRD_PARTY.md"):
         assert archive.getinfo("applications/.pokopds/" + notice).file_size > 0
+    root = Path(__file__).resolve().parents[1]
+    base = subprocess.check_output([sys.executable, root / "scripts/build-app-update.py", "--base-id"])
+    public_key = (root / "reader-shell/overlay/app-update.pub").read_bytes()
+    assert len(bytes.fromhex(public_key.decode())) == 32
     for target, loader in [("pocketbook", b"/lib/ld-linux.so.3"), ("pocketbookhf", b"/lib/ld-linux-armhf.so.3")]:
         prefix = f"applications/.pokopds/{target}/"
+        assert archive.read(prefix + "APP_BASE") == base
+        assert archive.read(prefix + "VERSION") == archive.read("applications/.pokopds/VERSION")
+        assert archive.read(prefix + "app-update.pub") == public_key
         binary = archive.read(prefix + "luajit")
         assert archive.getinfo(prefix + "luajit").external_attr >> 16 & 0o111
         assert binary.startswith(b"\x7fELF\x01\x01") and binary[18:20] == b"\x28\x00" and loader in binary
         for filename in ("pokopds.lua", "data/ca-bundle.crt", "libs/libinkview-compat.so",
                          "common/ssl.so", "ffi/inkview.lua", "plugins/autosuspend.koplugin/main.lua",
                          "frontend/apps/pokopds/opdsparser.lua", "frontend/apps/pokopds/main.lua",
-                         "frontend/apps/pokopds/shell.lua", "frontend/apps/pokopds/secure_http.lua"):
+                         "frontend/apps/pokopds/shell.lua", "frontend/apps/pokopds/secure_http.lua",
+                         "frontend/apps/pokopds/book_validation.lua", "frontend/apps/pokopds/download_space.lua",
+                         "frontend/pokopds_update.lua", "libs/libcrypto.so.57", "libs/libarchive.so.13"):
             assert archive.getinfo(prefix + filename).file_size > 0, filename
         driver = archive.read(prefix + "frontend/device/pocketbook/device.lua")
         assert b'codename == "700"' in driver

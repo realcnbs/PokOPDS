@@ -51,6 +51,12 @@ function PokOPDS:show()
         shell:addService(AutoSuspend:new{ ui = shell })
     end
     UIManager:show(shell, "full")
+    if require("pokopds_update").recovered then
+        shell:setStatus("Update failed to start. Restored the previous app.", true)
+    end
+    if settings:isTrue("auto_check_updates") then
+        UIManager:scheduleIn(3, function() shell:checkAppUpdate(true) end)
+    end
 
     local demo_screen = os.getenv("POKOPDS_DEMO_SCREEN")
     if demo_screen then

@@ -16,6 +16,7 @@ local TextBoxWidget = require("ui/widget/textboxwidget")
 local TextWidget = require("ui/widget/textwidget")
 local Trapper = require("ui/trapper")
 local UIManager = require("ui/uimanager")
+local Update = require("pokopds_update")
 local time = require("ui/time")
 local util = require("util")
 
@@ -48,6 +49,7 @@ local MAX_CATALOG_PARENTS = 128
 local MAX_HISTORY_ENTRIES = 700
 local MAX_AGGREGATED_ENTRIES = 140
 local MAX_AUTO_APPEND_PAGES = 5
+local PREFERENCES_LANGUAGE_ROWS = 7
 local LANGUAGE_OPTIONS = {
     { "en", "English" }, { "ru", "Russian" }, { "uk", "Ukrainian" },
     { "fr", "French" }, { "de", "German" }, { "es", "Spanish" },
@@ -122,18 +124,6 @@ local function sameUrl(left, right)
     return tostring(left):gsub("/+$", "") == tostring(right):gsub("/+$", "")
 end
 
-local function formatBytes(value)
-    local bytes = tonumber(value) or 0
-    if bytes >= 1024 * 1024 * 1024 then
-        return string.format("%.1f GB", bytes / (1024 * 1024 * 1024))
-    elseif bytes >= 1024 * 1024 then
-        return string.format("%.1f MB", bytes / (1024 * 1024))
-    elseif bytes >= 1024 then
-        return string.format("%.1f KB", bytes / 1024)
-    end
-    return string.format("%d B", bytes)
-end
-
 function Shell:init()
     self.catalogs = self.catalogs or {}
     self.bookmarks = self.bookmarks or {}
@@ -149,6 +139,10 @@ function Shell:init()
     self.cover_cache = self.settings:readSetting("cover_cache", {})
     self.preferred_languages = self.settings:readSetting("preferred_languages", {})
     self.known_languages = self.settings:readSetting("known_languages", {})
+    self.busy_detail = nil
+    self.busy_progress = nil
+    self.busy_pulse = 0
+    self.progress_poll_task = nil
     self.targets = {}
     self.services = {}
     self.network_manager = self.network_manager or NetworkMgr
@@ -550,8 +544,9 @@ function Shell:preferredAcquisition(entry)
     local ranks = { EPUB = 1, PDF = 2, FB2 = 3 }
     local best, best_rank
     for _, acquisition in ipairs(entry.acquisitions or {}) do
-        local rank = ranks[CatalogService.formatName(acquisition)] or 10
-        if not best or rank < best_rank then best, best_rank = acquisition, rank end
+        local name = CatalogService.formatName(acquisition)
+        local rank = ranks[name] or 10
+        if name and (not best or rank < best_rank) then best, best_rank = acquisition, rank end
     end
     return best
 end
@@ -1063,6 +1058,46 @@ function Shell:drawStatus(bb)
     self:addTarget(rect, "dismiss-status")
 end
 
+-- The worker writes directly to the partial file. Sample it at e-ink speed.
+function Shell:startProgressPolling(planned)
+    self:stopProgressPolling()
+    self.busy_detail = "Starting download"
+    local expected = tonumber(planned.length)
+    local function poll()
+        if self.progress_poll_task ~= poll then return end
+        local bytes = require("libs/libkoreader-lfs").attributes(planned.partial_path, "size")
+        if bytes then
+            local detail = CatalogService.formatBytes(bytes)
+            if expected and expected > 0 and bytes <= expected then
+                local percent = math.min(99, math.floor(bytes * 100 / expected))
+                self.busy_progress = percent / 100
+                detail = string.format("%s of %s (%d%%)", detail, CatalogService.formatBytes(expected), percent)
+            else
+                self.busy_progress = nil
+                detail = detail .. " downloaded"
+            end
+            if detail ~= self.busy_detail then
+                self.busy_detail = detail
+                self.busy_pulse = (self.busy_pulse + 1) % 5
+                self:invalidate("ui")
+            end
+        end
+        UIManager:scheduleIn(0.5, poll)
+    end
+    self.progress_poll_task = poll
+    UIManager:scheduleIn(0.5, poll)
+end
+
+function Shell:stopProgressPolling()
+    if self.progress_poll_task then
+        UIManager:unschedule(self.progress_poll_task)
+        self.progress_poll_task = nil
+    end
+    self.busy_detail = nil
+    self.busy_progress = nil
+    self.busy_pulse = 0
+end
+
 function Shell:drawBusy(bb)
     -- A blocking operation owns the whole screen. Catalog headers may be 96
     -- or 124 logical pixels tall, so retaining a fixed 96-pixel strip cuts a
@@ -1093,6 +1128,7 @@ function Shell:drawBusy(bb)
         end
         return
     end
+    if self.busy_detail then return self:drawDownloadProgress(bb) end
     local box = self:rect(189, 410, 380, 204)
     self:drawPanel(bb, box, 14, INK, PAPER, 3)
     for index = 0, 4 do
@@ -1102,6 +1138,37 @@ function Shell:drawBusy(bb)
     self:drawText(bb, self.busy .. "…", 211, 457, 336, 38, 21, true, INK, true)
     self:drawText(bb, "Please wait", 211, 494, 336, 24, 16, false, MUTED, true)
     self:drawButton(bb, { x = 213, y = 536, w = 332, h = 54 },
+        "Cancel request", "cancel-network", false, "close")
+end
+
+function Shell:drawDownloadProgress(bb)
+    local box = self:rect(139, 388, 480, 248)
+    self:drawPanel(bb, box, 14, INK, PAPER, 3)
+    if type(self.busy_progress) == "number" then
+        local ratio = math.max(0, math.min(1, self.busy_progress))
+        local track = self:rect(175, 420, 408, 18)
+        self:drawPanel(bb, track, 6, INK, PAPER, 2)
+        local fill_w = math.floor(404 * ratio + 0.5)
+        if fill_w > 0 then
+            local fill = self:rect(177, 422, fill_w, 14)
+            self:drawPanel(bb, fill, 4, nil, INK, 0)
+        end
+    else
+        local shift = (self.busy_pulse or 0) % 5
+        for index = 0, 4 do
+            local active = ((index - shift) % 5) < 3
+            local block = self:rect(307 + index * 30, 424, 22, 8)
+            self:drawPanel(bb, block, 3, nil, active and INK or LINE, 0)
+        end
+    end
+    local title = self.busy
+    if self.busy_progress == nil and title:sub(-3) ~= "…" then
+        title = title .. "…"
+    end
+    self:drawText(bb, title, 161, 454, 436, 38, 21, true, INK, true)
+    self:drawText(bb, self.busy_detail,
+        161, 496, 436, 28, 16, false, MUTED, true)
+    self:drawButton(bb, { x = 213, y = 552, w = 332, h = 54 },
         "Cancel request", "cancel-network", false, "close")
 end
 
@@ -1165,13 +1232,13 @@ end
 
 function Shell:drawPreferences(bb)
     self:drawHeader(bb, "Preferences", false)
-    self:drawText(bb, "PREFERRED BOOK LANGUAGES", 24, 116, 710, 24,
+    self:drawText(bb, "PREFERRED BOOK LANGUAGES", 24, 116, 710, 22,
         16, false, MUTED, false)
-    self:drawText(bb, "Books without language metadata remain visible.", 24, 140, 710, 26,
+    self:drawText(bb, "Books without language metadata remain visible.", 24, 140, 710, 24,
         15, false, MUTED, false)
     local options = self:languageOptions()
     local preferred = self:preferredLanguageSet()
-    local rows = 7
+    local rows = PREFERENCES_LANGUAGE_ROWS
     local total_rows = #options + 1
     local offset = math.min(self.scroll_offsets.preferences,
         math.max(0, total_rows - rows))
@@ -1182,15 +1249,15 @@ function Shell:drawPreferences(bb)
         if option_index == 1 then code, label = "all", "All languages"
         else code, label = options[option_index - 1][1], options[option_index - 1][2] end
         local checked = code == "all" and #(self.preferred_languages or {}) == 0 or preferred[code]
-        local y = 174 + (slot - 1) * 92
-        local card = self:rect(24, y, 710, 82)
+        local y = 180 + (slot - 1) * 92
+        local card = self:rect(24, y, 710, 78)
         self:drawPanel(bb, card, 11, checked and INK or LINE, PAPER, checked and 2 or 1)
-        local box = self:rect(42, y + 23, 36, 36)
+        local box = self:rect(42, y + 21, 36, 36)
         self:drawPanel(bb, box, 5, INK, checked and INK or PAPER, 2)
-        if checked then self:drawIcon(bb, "check", self:rect(48, y + 29, 24, 24), true) end
-        self:drawText(bb, label, 96, y + 12, 510, 34, 21, true, INK, false)
+        if checked then self:drawIcon(bb, "check", self:rect(48, y + 27, 24, 24), true) end
+        self:drawText(bb, label, 96, y + 10, 510, 32, 21, true, INK, false)
         self:drawText(bb, code == "all" and "No filtering" or code:upper(),
-            96, y + 47, 510, 22, 15, false, MUTED, false)
+            96, y + 43, 510, 22, 15, false, MUTED, false)
         self:addTarget(card, "language:" .. code)
     end
     local can_previous = offset > 0
@@ -1206,10 +1273,103 @@ function Shell:drawPreferences(bb)
     bb:paintRect(0, self:sy(bar_y), self.dimen.w, self:ss(1), LINE)
     self:drawButton(bb, { x = 18, y = bar_y + 14, w = 72, h = 60 },
         "", "home", false, "home")
-    self:drawButton(bb, { x = 100, y = bar_y + 14, w = 548, h = 60 },
+    self:drawButton(bb, { x = 100, y = bar_y + 14, w = 222, h = 60 },
         "Back", "back", false, "chevron.left")
+    self:drawButton(bb, { x = 332, y = bar_y + 14, w = 316, h = 60 },
+        "App updates", "app-updates", false, "bok-refresh")
     self:drawButton(bb, { x = 658, y = bar_y + 14, w = 82, h = 60 },
         "", "clear-cache", false, "bok-database")
+end
+
+function Shell:drawAppUpdates(bb)
+    self:drawHeader(bb, "App updates", true)
+    self:drawText(bb, "INSTALLED VERSION", 24, 130, 710, 24, 16, false, MUTED, false)
+    self:drawText(bb, "PokOPDS " .. Update.version, 24, 164, 710, 50, 32, true, INK, false)
+    local result = self.update_result or {}
+    local message = self.checking_updates and "Checking GitHub…" or result.error or result.message
+        or "Check GitHub for a newer version of PokOPDS."
+    self:drawParagraph(bb, message, 24, 238, 710, 21, INK, 84)
+    self:drawButton(bb, { x = 24, y = 340, w = 710, h = 64 },
+        "Check for updates", "check-updates", not result.version, nil, not self.checking_updates)
+    if result.version then
+        self:drawButton(bb, { x = 24, y = 416, w = 710, h = 64 },
+            "Download and install " .. result.version, "install-update", true, "bok-download")
+    end
+    local auto = self.settings:isTrue("auto_check_updates")
+    local card = self:rect(24, 528, 710, 110)
+    self:drawPanel(bb, card, 11, auto and INK or LINE, PAPER, auto and 2 or 1)
+    self:drawPanel(bb, self:rect(42, 563, 36, 36), 5, INK, auto and INK or PAPER, 2)
+    if auto then self:drawIcon(bb, "check", self:rect(48, 569, 24, 24), true) end
+    self:drawText(bb, "Check automatically", 96, 541, 610, 36, 21, true, INK, false)
+    self:drawText(bb, "Once a day when you open the app with Wi-Fi connected.",
+        96, 582, 610, 30, 16, false, MUTED, false)
+    self:addTarget(card, "toggle-update-check")
+    self:drawParagraph(bb, "Updates require your approval and restart only PokOPDS. "
+        .. "Your books and settings stay in place. Runtime updates still require USB.",
+        24, 682, 710, 19, MUTED, 164)
+    self:drawBottomBack(bb)
+end
+
+function Shell:checkAppUpdate(automatic)
+    if self.checking_updates or self.busy then return end
+    if automatic then
+        if not self.settings:isTrue("auto_check_updates") then return end
+        local last = self.settings:readSetting("last_update_check")
+        local elapsed = type(last) == "number" and os.time() - last
+        if elapsed and elapsed >= 0 and elapsed < 86400 then return end
+        if not self.network_manager:isConnected() then return end
+    elseif self:deferUntilConnected(function()
+        self.screen = "app-updates"
+        self:checkAppUpdate()
+    end) then return end
+    self.checking_updates = true
+    self.update_result = nil
+    if not automatic then
+        self.busy = "Checking for updates"
+        self:invalidate("full")
+    end
+    Trapper:wrap(function()
+        -- A background check must never own the active download's cancel button.
+        local completed, result = Trapper:dismissableRunInSubprocess(Update.check, automatic and {} or self)
+        self.checking_updates = nil
+        if not automatic then self.busy, self.dismiss_callback = nil, nil end
+        if completed then
+            self.update_result = result or { error = "Could not check for updates." }
+            self.settings:saveSetting("last_update_check", os.time())
+            self.settings:flush()
+            if automatic and result and (result.version or result.manual) and self.screen == "catalogs"
+                    and not self.busy and not self.status then
+                self:setStatus("Update available in Settings > App updates", false)
+            end
+        end
+        if self.screen == "app-updates" then self:invalidate("full") end
+    end)
+end
+
+function Shell:installAppUpdate()
+    local version = self.update_result and self.update_result.version
+    if not version or self.busy then return end
+    if self:deferUntilConnected(function()
+        self.screen = "app-updates"
+        self:installAppUpdate()
+    end) then return end
+    Trapper:wrap(function()
+        if not Trapper:confirm("Install PokOPDS " .. version .. " and restart the app?",
+                "Cancel", "Install") then return end
+        self.busy = "Downloading update"
+        self:invalidate("full")
+        local completed, response = Trapper:dismissableRunInSubprocess(function()
+            return Update.download(version)
+        end, self)
+        self.busy, self.dismiss_callback = nil, nil
+        self:invalidate("full")
+        if not completed then return end
+        if not response or not response.ok then return self:setStatus("Update download failed", true) end
+        local saved, err = Update.stage(response.body, version)
+        if not saved then return self:setStatus(err, true) end
+        self:saveState()
+        UIManager:quit(85)
+    end)
 end
 
 function Shell:drawOffline(bb)
@@ -1426,14 +1586,17 @@ function Shell:drawDetail(bb)
     for index, acquisition in ipairs(entry.acquisitions or {}) do
         acquisition._index = index
         local name = CatalogService.formatName(acquisition)
-        if name == "EPUB" or name == "PDF" then table.insert(preferred, acquisition)
-        else table.insert(other, acquisition) end
+        if name == "EPUB" or name == "PDF" then
+            table.insert(preferred, acquisition)
+        elseif name then
+            table.insert(other, acquisition)
+        end
     end
     local button_y = formats_y + 34
     for _, acquisition in ipairs(preferred) do
+        local name = CatalogService.formatName(acquisition)
         self:drawButton(content_bb, { x = 24, y = contentY(button_y), w = 710, h = 58 },
-            "Download " .. CatalogService.formatName(acquisition),
-            "download:" .. acquisition._index, true, "bok-download")
+            "Download " .. name, "download:" .. acquisition._index, true, "bok-download")
         button_y = button_y + 68
     end
     if #other > 0 then
@@ -1453,7 +1616,7 @@ function Shell:drawDetail(bb)
     elseif #preferred == 0 then
         local empty = self:rect(24, contentY(button_y), 710, 78)
         self:drawPanel(content_bb, empty, 10, LINE, PAPER, 1)
-        self:drawText(content_bb, "No EPUB or PDF download available", 48,
+        self:drawText(content_bb, "No supported download available", 48,
             contentY(button_y + 10), 662, 58,
             20, false, MUTED, true)
         button_y = button_y + 88
@@ -1579,7 +1742,7 @@ function Shell:drawDownloadComplete(bb)
         (result_count == 1 and "Download complete" or "Downloads complete")
     self:drawText(bb, title, 132, 52, 564, 46, 25, true, INK, false)
     local stats = string.format("%d downloaded  •  %s added",
-        summary.completed, formatBytes(summary.total_bytes))
+        summary.completed, CatalogService.formatBytes(summary.total_bytes))
     if summary.failed > 0 then stats = stats .. string.format("  •  %d failed", summary.failed) end
     self:drawText(bb, stats, 132, 101, 564, 34, 17, false, MUTED, false)
     self:drawText(bb, "SAVED TO", 50, 154, 120, 22, 13, true, MUTED, false)
@@ -1603,7 +1766,7 @@ function Shell:drawDownloadComplete(bb)
             19, true, INK, false)
         self:drawText(bb, "Downloaded file",
             98, y + 34, 500, 25, 14, false, MUTED, false)
-        self:drawText(bb, formatBytes(file.size), 604, y + 16, 104, 30,
+        self:drawText(bb, CatalogService.formatBytes(file.size), 604, y + 16, 104, 30,
             16, false, MUTED, true)
     end
     if #files == 0 then
@@ -1650,6 +1813,7 @@ function Shell:paintTo(bb, x, y)
     elseif self.screen == "delete" then self:drawDelete(bb)
     elseif self.screen == "bookmarks" then self:drawBookmarks(bb)
     elseif self.screen == "preferences" then self:drawPreferences(bb)
+    elseif self.screen == "app-updates" then self:drawAppUpdates(bb)
     elseif self.screen == "bookmark-rename" then self:drawBookmarkRename(bb)
     elseif self.screen == "feed" then self:drawFeed(bb)
     elseif self.screen == "detail" then self:drawDetail(bb)
@@ -2157,18 +2321,24 @@ function Shell:loadFeed(url, catalog, title, force, preserve_history, navigation
 end
 
 function Shell:download(acquisition, entry)
-    if self:deferUntilConnected(function() self:download(acquisition, entry) end) then return end
+    if self:deferUntilConnected(function()
+        self:download(acquisition, entry)
+    end) then return end
     local catalog = self.current_catalog
-    local planned = CatalogService.planDownload(
+    local planned, err = CatalogService.planDownload(
         self:downloadAcquisition(acquisition, entry), catalog.download_directory)
+    if not planned then return self:setStatus(err, true) end
     Trapper:wrap(function()
         require("pluginshare").pause_auto_suspend = true
         self.busy = "Downloading " .. CatalogService.formatName(acquisition)
+        self:startProgressPolling(planned)
         self:invalidate("full")
         UIManager:forceRePaint()
         local completed, result = Trapper:dismissableRunInSubprocess(
             CatalogService.downloadTask(planned,
-                catalog.download_directory, catalog.username, catalog.password, catalog.url), self)
+                catalog.download_directory, catalog.username, catalog.password,
+                catalog.url), self)
+        self:stopProgressPolling()
         self.busy, self.dismiss_callback = nil, nil
         require("pluginshare").pause_auto_suspend = false
         if not completed then
@@ -2212,14 +2382,22 @@ function Shell:runDownloadQueue(queue, catalog)
     local completed_keys, completed_files = {}, {}
     require("pluginshare").pause_auto_suspend = true
     for index, queued in ipairs(queue) do
-        self.busy = string.format("Downloading %d of %d", index, #queue)
-        self:invalidate("full")
-        UIManager:forceRePaint()
         local planned = CatalogService.planDownload(queued.value.acquisition,
             catalog.download_directory)
+        if not planned then
+            failed_count = failed_count + 1
+            goto next_download
+        end
+        self.busy = string.format("%d/%d • Downloading %s", index, #queue,
+            CatalogService.formatName(queued.value.acquisition))
+        self:startProgressPolling(planned)
+        self:invalidate("full")
+        UIManager:forceRePaint()
         local completed, result = Trapper:dismissableRunInSubprocess(
             CatalogService.downloadTask(planned,
-                catalog.download_directory, catalog.username, catalog.password, catalog.url), self)
+                catalog.download_directory, catalog.username, catalog.password,
+                catalog.url), self)
+        self:stopProgressPolling()
         self.dismiss_callback = nil
         if not completed then
             local size = require("libs/libkoreader-lfs").attributes(
@@ -2246,6 +2424,7 @@ function Shell:runDownloadQueue(queue, catalog)
             failed_count = failed_count + 1
         end
         if cancelled then break end
+        ::next_download::
     end
     self.busy, self.dismiss_callback = nil, nil
     require("pluginshare").pause_auto_suspend = false
@@ -2289,7 +2468,9 @@ end
 
 function Shell:downloadSelected(destination)
     if self:selectedCount() == 0 then return end
-    if self:deferUntilConnected(function() self:downloadSelected(destination) end) then return end
+    if self:deferUntilConnected(function()
+        self:downloadSelected(destination)
+    end) then return end
     local queue = {}
     for _, key in ipairs(self.selection_order) do
         if self.selected_entries[key] then
@@ -2330,10 +2511,18 @@ function Shell:loadCover(entry)
     self:invalidate("full")
     UIManager:forceRePaint()
     Trapper:wrap(function()
-        local completed, result = Trapper:dismissableRunInSubprocess(
-            CatalogService.coverTask(remote_url, path, self.current_catalog.username,
-                self.current_catalog.password, self.current_catalog.url), self)
-        self.busy, self.dismiss_callback = nil, nil
+        local catalog = self.current_catalog
+        local completed, result, approval
+        repeat
+            completed, result = Trapper:dismissableRunInSubprocess(
+                CatalogService.coverTask(remote_url, path, catalog.username,
+                    catalog.password, catalog.url, approval), self)
+            self.dismiss_callback = nil
+            approval = completed and result and result.approval
+        until not approval or not Trapper:confirm(
+            "Load this cover from " .. approval.origin .. "?\nThis server will see your IP address and which cover you request.",
+            "Skip", "Load cover")
+        self.busy = nil
         if completed and result and result.ok then
             entry.cover_path = path
             table.insert(self.cover_cache, path)
@@ -2392,6 +2581,8 @@ function Shell:back()
     elseif self.screen == "detail" then
         self.screen = "feed"
         self:resetScroll("detail")
+    elseif self.screen == "app-updates" then
+        self.screen = "preferences"
     elseif self.screen == "bookmarks" or self.screen == "delete" or
             self.screen == "preferences" then
         self.screen = "catalogs"
@@ -2451,6 +2642,14 @@ function Shell:activate(action)
         self.screen = "bookmarks"; self:resetScroll("bookmarks"); self:invalidate("full")
     elseif action == "preferences" then
         self.screen = "preferences"; self:resetScroll("preferences"); self:invalidate("full")
+    elseif action == "app-updates" then
+        self.screen = "app-updates"; self:invalidate("full")
+    elseif action == "check-updates" then self:checkAppUpdate()
+    elseif action == "install-update" then self:installAppUpdate()
+    elseif action == "toggle-update-check" then
+        self.settings:saveSetting("auto_check_updates", not self.settings:isTrue("auto_check_updates"))
+        self.settings:flush()
+        self:invalidate("ui")
     elseif action == "clear-cache" then
         self.feed_cache = {}
         for _, path in ipairs(self.cover_cache) do os.remove(path) end
@@ -2585,10 +2784,12 @@ function Shell:activate(action)
         self:saveState()
         UIManager:quit(0)
     elseif action == "preferences-previous" then
-        self.scroll_offsets.preferences = math.max(0, self.scroll_offsets.preferences - 7)
+        self.scroll_offsets.preferences = math.max(0,
+            self.scroll_offsets.preferences - PREFERENCES_LANGUAGE_ROWS)
         self:invalidate("full")
     elseif action == "preferences-next" then
-        self.scroll_offsets.preferences = self.scroll_offsets.preferences + 7
+        self.scroll_offsets.preferences =
+            self.scroll_offsets.preferences + PREFERENCES_LANGUAGE_ROWS
         self:invalidate("full")
     elseif action == "search-go" then
         local query = trimInput(self.input_fields[1]:getText())
@@ -2810,8 +3011,8 @@ function Shell:onSwipe(_, ges)
         offset, step = self.scroll_offsets.bookmarks, 7
         maximum = math.max(0, #self.bookmarks - 7)
     elseif self.screen == "preferences" then
-        offset, step = self.scroll_offsets.preferences, 7
-        maximum = math.max(0, #self:languageOptions() + 1 - 7)
+        offset, step = self.scroll_offsets.preferences, PREFERENCES_LANGUAGE_ROWS
+        maximum = math.max(0, #self:languageOptions() + 1 - PREFERENCES_LANGUAGE_ROWS)
     elseif self.screen == "feed" then
         offset, step = self.scroll_offsets.feed, 7
         maximum = math.max(0,
@@ -2839,6 +3040,7 @@ function Shell:onClose()
 end
 
 function Shell:onCloseWidget()
+    self:stopProgressPolling()
     if self.dismiss_callback then
         self.dismiss_callback()
         self.dismiss_callback = nil
@@ -2888,6 +3090,9 @@ function Shell:showDemo(screen_name)
         self.current_catalog = self.catalogs[1]
         self.current_feed = { title = "Example catalog", search_url = "https://example.invalid?q=%s" }
         self:showSearch()
+    elseif screen_name == "app-updates" then
+        self.screen = "app-updates"
+        self:invalidate("full")
     elseif screen_name == "preferences" then
         self:clearInputs()
         self.preferred_languages = { "en", "ru" }
@@ -2945,7 +3150,9 @@ function Shell:showDemo(screen_name)
                 self:setBatchDownloadLocation("folder")
                 self.input_fields[1]:setText("Weekend reading")
             elseif screen_name == "bulk-busy" then
-                self.busy = "Downloading 29 of 44"
+                self.busy = "2/3 • Downloading EPUB"
+                self.busy_detail = "440 KB of 1.0 MB (43%)"
+                self.busy_progress = 0.43
             end
         elseif screen_name == "feed-scroll" then
             for index = 6, 14 do
@@ -3606,6 +3813,7 @@ function Shell:runSelfTest(report_path)
     self.pending_delete_index, self.pending_delete = #self.catalogs, saved
     self:activate("confirm-delete")
     assert(#self.catalogs == original_catalog_count, "catalog was not deleted")
+
     local report = assert(io.open(report_path, "w"))
     report:write("reader-shell-self-test: ok\n")
     report:close()

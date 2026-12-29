@@ -117,7 +117,7 @@ for _, path in ipairs({ "/mnt/ext1/Books/../applications", "/mnt/ext1/Books2",
 end
 for _, suffix in ipairs({ "app", "APP", "sh", "so", "lua" }) do
     local suggested = CatalogService.suggestedFilename({ href = base_url .. "/book." .. suffix })
-    assert(suggested:match("%.book$"), "executable extension from catalog")
+    assert(not suggested, "executable extension from catalog")
 end
 local disk = require("ffi/util")
 local original_df = disk.df
@@ -130,6 +130,28 @@ for _, available in ipairs({ 0, 1 }) do
     assert(not lfs.attributes(download_dir .. "/Full.epub.pokopds.part"))
 end
 disk.df = original_df
+do
+    local http = require("socket.http")
+    local original, requests = http.request, {}
+    local redirect
+    http.request = function(request)
+        table.insert(requests, request)
+        if #requests == 1 then return 1, 302, { location = redirect } end
+        request.sink('{"tag_name":"v0.0.0","assets":[]}')
+        return 1, 200, {}
+    end
+    local Update = require("pokopds_update")
+    for _, url in ipairs({"https://example.invalid/other", "https://github.com:444/other",
+            "http://127.0.0.1/other", "https://github.com@other.invalid/file"}) do
+        redirect, requests = url, {}
+        assert(Update.check().error and #requests == 1, "update followed " .. url)
+    end
+    redirect, requests = "https://release-assets.githubusercontent.com/file", {}
+    local result = Update.check()
+    http.request = original
+    assert(result.message and #requests == 2 and requests[2].url == redirect)
+    for _, request in ipairs(requests) do assert(not request.headers.Authorization) end
+end
 
 local unrelated_partial = assert(io.open(download_dir .. "/another-application.part", "w"))
 unrelated_partial:write("keep")
@@ -155,6 +177,7 @@ assert(feed.entries[2].title == "A Test Book" and feed.entries[2].publication,
     "publication entry was not parsed")
 assert(feed.entries[2].author == "Alex Author", "author was not parsed")
 assert(#feed.entries[2].acquisitions == 2, "acquisitions were not parsed")
+assert(feed.entries[2].acquisitions[1].length == 2040)
 assert(feed.search_url == base_url .. "/opds/search?q=%s", "search template was not parsed")
 assert(feed.next_url == base_url .. "/opds/page/2", "pagination link was not parsed")
 
@@ -219,11 +242,12 @@ local json_metadata, json_metadata_error = CatalogService.parse([[
   "metadata": {"title":"Known JSON total","numberOfItems":21,"itemsPerPage":10,"currentPage":1},
   "publications": [{
     "metadata": {"title":"Ukrainian book","language":["uk"]},
-    "links": [{"rel":"download","href":"/uk.epub","type":"application/epub+zip"}]
+    "links": [{"rel":"download","href":"/uk.epub","type":"application/epub+zip","length":4096}]
   }]
 }
 ]], base_url .. "/known.json")
 assert(json_metadata, json_metadata_error)
+assert(json_metadata.entries[1].acquisitions[1].length == 4096)
 assert(json_metadata.total_items == 21 and json_metadata.entries[1].language == "uk",
     "OPDS 2 paging or language metadata was not parsed")
 
@@ -335,21 +359,39 @@ assert(descriptor_feed.search_descriptor_url == base_url .. "/search-description
 assert(not descriptor_feed.search_url, "descriptor URL was mistaken for a search template")
 
 local cover_path = download_dir .. "/cover.jpg"
-local cover = CatalogService.coverTask(feed.entries[2].image, cover_path, "", "")()
+do
+    local path = download_dir .. "/external.jpg"
+    local function load(url, approval)
+        return CatalogService.coverTask(url, path, "catalog-user", "catalog-password",
+            base_url, approval)()
+    end
+    local direct = load(auth_base_url .. "/covers/1.jpg?private=1")
+    assert(not direct.ok and direct.approval.origin == auth_base_url and
+        direct.approval.redirects == 0 and not lfs.attributes(path),
+        "external cover did not pause for approval or exposed the query")
+    local url = base_url .. "/redirect-cover"
+    local pending = load(url)
+    assert(not pending.ok and pending.approval.origin == auth_base_url and
+        pending.approval.redirects == 1 and not lfs.attributes(path) and
+        not lfs.attributes(path .. CatalogService.COVER_PART_SUFFIX),
+        "redirected cover bypassed approval or left a partial file")
+    assert(load(url, pending.approval).ok, "approved cover failed or leaked credentials")
+end
+local cover = CatalogService.coverTask(feed.entries[2].image, cover_path, "", "", base_url)()
 assert(cover.ok and lfs.attributes(cover_path, "mode") == "file", "cover was not cached")
 local cover_width, cover_height = CatalogService.coverDimensions(cover_path)
 assert(cover_width == 64 and cover_height == 64,
     "cover dimensions were not read before aspect-fit decoding")
 local oversized_cover_path = download_dir .. "/oversized.png"
 local oversized_cover = CatalogService.coverTask(base_url .. "/covers/oversized.png",
-    oversized_cover_path, "", "")()
+    oversized_cover_path, "", "", base_url)()
 assert(not oversized_cover.ok and
     oversized_cover.error == "cover image dimensions are too large" and
     not lfs.attributes(oversized_cover_path, "mode"),
     "oversized cover image was accepted")
 local invalid_cover_path = download_dir .. "/invalid.jpg"
 local invalid_cover = CatalogService.coverTask(base_url .. "/covers/not-an-image.jpg",
-    invalid_cover_path, "", "")()
+    invalid_cover_path, "", "", base_url)()
 assert(not invalid_cover.ok and
     invalid_cover.error == "cover file is not a supported image" and
     not lfs.attributes(invalid_cover_path, "mode") and
@@ -369,7 +411,49 @@ assert(download.path:match("Alex Author %- A Test Book%.epub$"),
 local file = assert(io.open(download.path, "rb"))
 local contents = file:read("*a")
 file:close()
-assert(contents == "PokOPDS emulator download fixture.\n", "download contents differ")
+local original = assert(io.open("../../tests/fixtures/books/sample.epub", "rb"))
+assert(contents == original:read("*a"), "direct download changed the EPUB")
+original:close()
+
+do
+    local util = require("util")
+    local disk_usage, open = util.diskUsage, io.open
+    local plan = CatalogService.planDownload(acquisition, download_dir)
+    local function checkFailure(expected)
+        local result = CatalogService.downloadTask(plan, download_dir, "", "")()
+        assert(not result.ok and result.error:find(expected, 1, true) and
+            not lfs.attributes(plan.partial_path) and not lfs.attributes(plan.destination_path),
+            "failed download was published or left a partial file: " .. tostring(result.error))
+    end
+    io.open = function(path, mode)
+        local handle = open(path, mode)
+        if path ~= plan.partial_path then return handle end
+        return {
+            write = function(_, chunk) return handle:write(chunk) end,
+            close = function()
+                assert(handle:close())
+                return nil, "final write failed"
+            end,
+        }
+    end
+    checkFailure("final write failed")
+    io.open = open
+    plan.href = base_url .. "/empty.epub"
+    checkFailure("empty")
+    plan.href = acquisition.href
+    plan.length = 1 -- An incorrect catalog length must not bypass the streamed limit.
+    local available = 64 * 1024 * 1024
+    util.diskUsage = function() return { available = available } end
+    checkFailure("free space")
+    available = available + #contents - 1
+    checkFailure("too large")
+    for _ = 1, 2 do
+        available = available + 1
+        assert(CatalogService.downloadTask(plan, download_dir, "", "")().ok)
+        assert(os.remove(plan.destination_path))
+    end
+    util.diskUsage = disk_usage
+end
 
 local second_download = CatalogService.downloadTask(acquisition, download_dir, "", "")()
 assert(second_download.ok and second_download.path:match("Alex Author %- A Test Book%-2%.epub$"),
@@ -404,6 +488,63 @@ local shell = require("apps/pokopds/shell"):new{
     network_manager = { isConnected = function() return true end },
 }
 local catalog = { id = "redirect", url = base_url .. "/opds", download_directory = download_dir }
+do
+    local confirm, prompts, allow = Trapper.confirm, 0, false
+    shell.current_catalog = catalog
+    Trapper.dismissableRunInSubprocess = function(_, task) return true, task() end
+    Trapper.confirm = function(_, message)
+        assert(message:find(auth_base_url, 1, true) and not message:find("covers"))
+        prompts = prompts + 1
+        return allow
+    end
+    local entry = { image = auth_base_url .. "/covers/1.jpg" }
+    shell:loadCover(entry)
+    assert(prompts == 1 and not entry.cover_path and not shell.busy)
+    allow = true
+    shell:loadCover(entry)
+    assert(prompts == 2 and entry.cover_path and not shell.busy)
+    Trapper.confirm = confirm
+    shell.current_catalog = nil
+end
+do
+    local Update = require("pokopds_update")
+    local check, confirm, download = Update.check, Trapper.confirm, Update.download
+    local checks, downloads = 0, 0
+    Trapper.dismissableRunInSubprocess = function(_, task) return true, task() end
+    Trapper.confirm = function() return false end
+    Update.check = function() checks = checks + 1; return { version = "99.0.0" } end
+    Update.download = function() downloads = downloads + 1 end
+    shell:checkAppUpdate(true)
+    assert(checks == 0, "automatic checks must be opt-in")
+    shell:activate("preferences")
+    shell:activate("app-updates")
+    shell:activate("toggle-update-check")
+    shell:checkAppUpdate(true)
+    shell:checkAppUpdate(true)
+    assert(checks == 1 and shell.update_result.version == "99.0.0")
+    shell:activate("check-updates")
+    shell:activate("install-update")
+    assert(checks == 2 and downloads == 0, "cancelled update started downloading")
+    shell:back()
+    assert(shell.screen == "preferences")
+    shell:back()
+    local clock = os.time
+    os.time = function() return 200000 end
+    for _, age in ipairs({86399, 86400, 86401, -1}) do
+        shell.settings:saveSetting("last_update_check", os.time() - age)
+        local before = checks
+        shell:checkAppUpdate(true)
+        assert(checks == before + (age == 86399 and 0 or 1))
+    end
+    os.time = clock
+    shell:clearStatus()
+    Update.check = function() return { manual = true } end
+    shell.settings:saveSetting("last_update_check", "bad timestamp")
+    shell:checkAppUpdate(true)
+    assert(shell.status and shell.status:find("Update available") and not shell.update_result.version)
+    shell:clearStatus()
+    Update.check, Trapper.confirm, Update.download = check, confirm, download
+end
 Trapper.dismissableRunInSubprocess = function()
     return true, { ok = false, error = "could not resolve host" }
 end
@@ -479,12 +620,118 @@ Trapper.dismissableRunInSubprocess = function(_, task)
     assert(task().ok)
     return false -- Cancel arrived after the book was renamed.
 end
-local item = { acquisition = { href = base_url .. "/books/1.epub", type = "application/epub+zip" } }
-local done, failed, cancelled, keys, files = shell:runDownloadQueue({
+local item = { acquisition = { href = base_url .. "/books/sample.epub", type = "application/epub+zip" } }
+local queue = {
     { key = "first", value = item }, { key = "second", value = item },
-}, catalog)
-Trapper.dismissableRunInSubprocess = original_run
+}
+local done, failed, cancelled, keys, files = shell:runDownloadQueue(queue, catalog)
 assert(cancelled and workers == 1 and done == 1 and failed == 0 and keys[1] == "first")
 assert(lfs.attributes(files[1].path, "size") > 0)
+
+local pending = CatalogService.planDownload(item.acquisition, download_dir)
+item.acquisition.length = 10
+Trapper.dismissableRunInSubprocess = function()
+    local part = assert(io.open(pending.partial_path, "wb"))
+    assert(part:write("hello"))
+    assert(part:close())
+    local poll = shell.progress_poll_task
+    UIManager:unschedule(poll)
+    poll()
+    assert(shell.busy_progress == 0.5 and shell.busy_detail == "5 B of 10 B (50%)")
+    return false
+end
+done, failed, cancelled = shell:runDownloadQueue(queue, catalog)
+assert(cancelled and done == 0 and failed == 0 and not shell.progress_poll_task and not shell.busy_detail)
+assert(not lfs.attributes(pending.partial_path))
+shell:startProgressPolling({partial_path = download.path})
+UIManager:unschedule(shell.progress_poll_task)
+shell.progress_poll_task()
+assert(not shell.busy_progress and shell.busy_detail:find("downloaded"))
+shell:stopProgressPolling()
+Trapper.dismissableRunInSubprocess = original_run
+
+local Archiver = require("ffi/archiver")
+
+-- The first server requires credentials. The sample.epub server rejects them.
+local sample_acq = CatalogService.planDownload({
+    href = base_url .. "/redirect-book.epub",
+    type = "application/epub+zip",
+    book_author = "Sample Author",
+    book_title = "Sample Book",
+    length = 2040,
+}, download_dir)
+local sample_dl = CatalogService.downloadTask(sample_acq, download_dir,
+    "catalog-user", "catalog-password", base_url)()
+assert(sample_dl.ok and sample_dl.path:match("Sample Author %- Sample Book%.epub$"))
+assert(not lfs.attributes(sample_acq.partial_path))
+
+do
+    local unsupported = { href = base_url .. "/books/book.unknown", title = "EPUB" }
+    assert(not CatalogService.suggestedFilename(unsupported))
+    assert(not CatalogService.planDownload(unsupported, download_dir))
+    assert(not shell:preferredAcquisition({ acquisitions = { unsupported } }))
+    assert(not CatalogService.formatName({ href = base_url .. "/book.epub", type = "application/unknown" }))
+    assert(CatalogService.formatName({ href = base_url .. "/book.PDF?download", type = "application/octet-stream" }) == "PDF")
+    assert(CatalogService.formatName({ href = base_url .. "/file", type = "application/epub+zip; charset=utf-8" }) == "EPUB")
+    local native = { href = base_url .. "/books/sample.epub", type = "application/epub+zip" }
+
+    -- Untrusted responses must never reach the library, including in a mixed queue.
+    local refreshes, original_refresh = 0, shell.bookSaved
+    shell.bookSaved = function() refreshes = refreshes + 1; return true end
+    Trapper.dismissableRunInSubprocess = function(_, task) return true, task() end
+    local mixed = { { key = "unknown", value = { acquisition = unsupported } } }
+    local invalid = {}
+    for i, media in ipairs({ "application/epub+zip", "application/fb2+xml", "application/pdf" }) do
+        local bad = { href = base_url .. "/books/1.epub", type = media, book_title = "Invalid " .. i }
+        invalid[i] = CatalogService.planDownload(bad, download_dir)
+        mixed[#mixed + 1] = { key = "invalid" .. i, value = { acquisition = bad } }
+    end
+    mixed[#mixed + 1] = { key = "valid", value = { acquisition = native } }
+    local saved, rejected, stopped = shell:runDownloadQueue(mixed, catalog)
+    assert(saved == 1 and rejected == 4 and not stopped and refreshes == 1)
+    for _, plan in ipairs(invalid) do
+        assert(not lfs.attributes(plan.destination_path) and not lfs.attributes(plan.partial_path))
+    end
+    shell.bookSaved = original_refresh
+    Trapper.dismissableRunInSubprocess = original_run
+end
+
+do
+    local validation = require("apps/pokopds/book_validation")
+    local path = download_dir .. "/format-check.part"
+    local function check(extension, data, expected)
+        if type(data) == "table" then
+            local writer = Archiver.Writer:new()
+            assert(writer:open(path, "zip"))
+            for name, body in pairs(data) do assert(writer:addFileFromMemory(name, body)) end
+            writer:close()
+        else
+            local handle = assert(io.open(path, "wb"))
+            assert(handle:write(data))
+            assert(handle:close())
+        end
+        local result = validation.validateFile(path, extension, lfs.attributes(path, "size"))
+        assert(result.ok == expected, extension .. ": " .. tostring(result.error))
+        os.remove(path)
+    end
+    local html = "<html><body>Book</body></html>"
+    local fb2 = "<FictionBook><body><section><p>Book</p></section></body></FictionBook>"
+    check(".html", html, true)
+    check(".html", "<html><body><script/></body></html>", false)
+    check(".fb2", fb2, true)
+    check(".fb2", html, false)
+    check(".txt", "Hello\nWorld", true)
+    check(".txt", "Binary\0data", false)
+    check(".fb2.zip", { ["book.fb2"] = fb2 }, true)
+    check(".html.zip", { ["book.html"] = html }, true)
+    check(".txt.zip", { ["book.txt"] = "Book" }, true)
+    check(".fb2.zip", { ["book.fb2"] = html }, false)
+    check(".txt.zip", { ["a.txt"] = "one", ["b.txt"] = "two" }, false)
+    check(".pdf", "%PDF-1.4\nxref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 1 >>\nstartxref\n9\n%%EOF\n", true)
+    check(".pdf", "%PDF-1.4\ntruncated", false)
+    local header = string.rep("\0", 60) .. "BOOKMOBI" .. string.rep("\0", 9) .. "\1\0\0\0\86"
+    check(".mobi", header .. string.rep("\0", 20) .. "MOBI\0\0\0\8", true)
+    check(".mobi", header, false)
+end
 
 print("reader-shell-service-test: ok")

@@ -20,6 +20,10 @@ A full per-feature checklist is still pending, including rotation, suspend, butt
 
 ## Coverage and distribution
 
+Version `0.2.0` adds download progress, external cover approval, book validation and signed app updates. The launcher selects `pocketbook` or `pocketbookhf` before the verifier checks the target and runtime fingerprint. Only the five listed Lua application modules can be updated. The verifier, launcher, native libraries and public key stay in the USB installation. The reader keeps the previous app until the new UI has run for two seconds.
+
+On hardware, test both a successful restart and recovery after an interrupted trial. Verify that catalog settings, bookmarks, download paths and pending Library scans survive the restart. Verify downloaded EPUB and zipped FB2 files in Library after exit.
+
 Ship one PocketBook OS ZIP containing the Lua application and both Linux runtime variants. Treat all PocketBook OS 6.x releases and newer as targets. Keep late 5.x devices eligible where the runtime and hardware allow it. Test by capability and record exact firmware results. Do not block a working reader just because its firmware patch version is new.
 
 | Family | Planned route | First checks |

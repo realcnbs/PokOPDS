@@ -23,6 +23,26 @@
 
 If a catalog or search takes 15 seconds, PokOPDS asks whether to keep waiting. Choose **Wait longer** within 15 seconds to keep the same request running. The prompt returns after another 30 seconds. You can cancel at any time. Each request stops after three minutes at most.
 
+## Downloads in 0.2.0
+
+The progress screen shows bytes received and a percentage when the catalog provides a size. You can cancel a single download or the remaining queue. Books already saved stay on the reader.
+
+PokOPDS checks EPUB, PDF, MOBI, FB2, HTML and TXT files before saving them to Books. It also accepts ZIPs containing a single matching FB2, HTML or TXT file. Unknown formats, damaged archives and detected active markup are rejected. These checks can reject interactive books and cannot establish that a book is safe. Use trusted catalogs.
+
+Keep 64 MiB free for the reader in addition to your download. Archives have a 256 MiB limit on both downloaded and expanded size, with up to 4,096 entries and 8 MiB per entry. Single FB2 and HTML documents have an 8 MiB limit too.
+
+When a book cover comes from a different server, PokOPDS asks before contacting it. Loading the cover shares your IP address and the cover request with that server. Approval applies to that request only.
+
+## App updates
+
+Install the first updater-enabled version (0.2.0) over USB. Open **Settings → App updates → Check for updates** to check GitHub. Optional daily checks run when you open the app with Wi-Fi connected. They are off by default. Installation always needs your approval.
+
+PokOPDS verifies the signature and compatibility of an app update before restarting. If the update fails to start, open PokOPDS again to return to the previous working version. Changes to the runtime, launcher or verification key require a USB installation.
+
+![App update settings](docs/assets/screenshots/app-updates.webp)
+
+## USB upgrades and removal
+
 To upgrade or roll back, exit PokOPDS, back up `system/config/pokopds/`, move just the PokOPDS launcher and runtime folder off the reader and copy in the desired version. **Upgrading from alpha.1 or alpha.2?** Move the old visible `applications/pokopds/` folder to your computer first. Leaving it on the reader lets Library keep scanning it. Existing entries may remain until Library refreshes.
 
 To uninstall, remove `applications/PokOPDS.app` and `applications/.pokopds/`. Remove `system/config/pokopds/` separately to erase settings, credentials and cache. Keep the Books directory.
@@ -46,5 +66,18 @@ The desktop suite cannot verify InkView, physical buttons, power management, nat
 Every push to `main` triggers two TeamCity builds. **Verify main** runs the emulator and launcher tests. **Build release** runs the tests, checks both ARM runtimes and saves the installation ZIP, source archive and `SHA256SUMS` as TeamCity artifacts.
 
 To publish a stable release, update `VERSION` to `X.Y.Z` and push the matching `vX.Y.Z` tag with the release commit. TeamCity publishes to GitHub only when the tag and the tip of `main` both point to the tested commit. If you add the tag later, rerun **Build release** on that commit. Personal builds skip publication. Existing releases and drafts are preserved.
+
+For subsequent app-only releases, sign the bundle locally from the tested tag and attach it to the published release. Keep the private key backed up outside the repository and CI. Tests use a temporary key.
+
+```sh
+set -eu
+tag="v$(cat VERSION)"
+test -z "$(git status --porcelain)"
+test "$(git rev-parse HEAD)" = "$(git rev-parse "$tag^{commit}")"
+bundle=$(./scripts/build-app-update.py --key "$HOME/.config/pokopds/app-release.pem")
+gh release upload "$tag" "$bundle" --repo realcnbs/PokOPDS
+```
+
+The bundle name includes the base runtime fingerprint. Keep that name intact. If the fingerprint changes, readers need the matching full USB package.
 
 See [third-party notices](THIRD_PARTY.md) and [LICENSE](LICENSE).

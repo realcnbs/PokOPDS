@@ -21,6 +21,15 @@ if [ "$1" = -e ]; then
     exit
 fi
 test "$1" = pokopds.lua
+test "$POKOPDS_COMPATIBILITY_TARGET" = "${PWD##*/}"
+if [ "${RESTART:-}" ]; then
+    echo start >> "$ROOT/starts"
+    if [ "$(wc -l < "$ROOT/starts")" = 1 ]; then
+        echo 85 > "$KO_EXIT_CODE"
+        exit 0
+    fi
+    test ! -e "$KO_EXIT_CODE"
+fi
 test -s "$SSL_CERT_FILE"
 test -z "${KO_PATH_OPEN_BOOK:-}${POKOPDS_ALLOW_INSECURE_LOOPBACK:-}"
 test "$KO_HOME" = "$ROOT/mnt/ext1/system/config/pokopds"
@@ -49,6 +58,11 @@ test "$(cat "$root/selected")" = pocketbookhf
 status=0
 EXIT_CODE=17 sh "$root/start" || status=$?
 test "$status" = 17
+RESTART=1 sh "$root/start"
+test "$(wc -l < "$root/starts")" = 2
+status=0
+EXIT_CODE=85 sh "$root/start" || status=$?
+test "$status" = 85
 DOWNLOADED=1 sh "$root/start"
 grep -q 'scanner unavailable' "$base/launch.log"
 test -f "$base/scan.pending"
