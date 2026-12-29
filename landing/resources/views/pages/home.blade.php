@@ -33,7 +33,7 @@
     <section class="section" id="screens" data-section="screens" aria-labelledby="screens-title">
       <div class="section-heading">
         <h2 id="screens-title">Inside PokOPDS</h2>
-        <p>Choose a screen to explore the app. These emulator screenshots use sample catalogs.</p>
+        <p>Explore a preview of PokOPDS 0.2.0, including download progress and signed app updates. The screenshots use sample catalogs.</p>
       </div>
       <div class="screen-tour">
         <figure class="tour-preview" aria-live="polite">
@@ -46,11 +46,13 @@
           <button aria-pressed="false" data-tour-item data-src="{{ $asset('/assets/screenshots/feed.webp') }}" data-alt="Sections for new arrivals, authors, series and genres" data-title="Browse" data-description="Follow a catalog’s own sections and shelves.">Browse</button>
           <button aria-pressed="false" data-tour-item data-src="{{ $asset('/assets/screenshots/search.webp') }}" data-alt="Catalog search box above an on-screen keyboard" data-title="Search" data-description="Look up a title, author or keyword in a searchable catalog.">Search</button>
           <button aria-pressed="false" data-tour-item data-src="{{ $asset('/assets/screenshots/preferences.webp') }}" data-alt="English and Russian selected in language preferences" data-title="Languages" data-description="Choose which book languages to show.">Languages</button>
+          <button aria-pressed="false" data-tour-item data-src="{{ $asset('/assets/screenshots/app-updates.webp') }}" data-alt="PokOPDS update settings with optional daily checks turned off" data-title="App updates" data-description="Check GitHub for signed app updates. Choose when to install them.">App updates</button>
           <button aria-pressed="false" data-tour-item data-src="{{ $asset('/assets/screenshots/bookmarks.webp') }}" data-alt="Bookmarks for an author and a fiction shelf" data-title="Bookmarks" data-description="Return to a favorite page or rename a bookmark.">Bookmarks</button>
           <button aria-pressed="false" data-tour-item data-src="{{ $asset('/assets/screenshots/detail.webp') }}" data-alt="Persuasion by Jane Austen with a description and format choices" data-title="Book details" data-description="Read the synopsis and choose an available format.">Book details</button>
           <button aria-pressed="false" data-tour-item data-src="{{ $asset('/assets/screenshots/selection.webp') }}" data-alt="Two novels checked in the search results" data-title="Select books" data-description="Select several titles across pages.">Select books</button>
           <button aria-pressed="false" data-tour-item data-src="{{ $asset('/assets/screenshots/batch-download.webp') }}" data-alt="Confirmation screen for two selected books" data-title="Download together" data-description="Check the destination before starting a batch.">Download together</button>
           <button aria-pressed="false" data-tour-item data-src="{{ $asset('/assets/screenshots/batch-folder.webp') }}" data-alt="Creating a Weekend reading folder" data-title="Save location" data-description="Create a folder for the selected titles.">Save location</button>
+          <button aria-pressed="false" data-tour-item data-src="{{ $asset('/assets/screenshots/bulk-busy.webp') }}" data-alt="The second of three downloads at 43% with a cancel button" data-title="Download progress" data-description="See how much has downloaded and cancel the remaining queue at any time.">Download progress</button>
           <button aria-pressed="false" data-tour-item data-src="{{ $asset('/assets/screenshots/download-complete.webp') }}" data-alt="List of downloaded files with sizes and destination" data-title="Downloads complete" data-description="See which files were saved and where to find them.">Downloads complete</button>
         </div>
       </div>

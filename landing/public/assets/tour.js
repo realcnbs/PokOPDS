@@ -14,6 +14,7 @@
       image.alt = item.dataset.alt;
       title.textContent = item.dataset.title;
       description.textContent = item.dataset.description;
+      image.closest('figure').scrollIntoView({ block: 'nearest', behavior: 'instant' });
     });
   });
 })();

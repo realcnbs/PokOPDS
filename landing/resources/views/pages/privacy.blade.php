@@ -19,6 +19,8 @@
         <section>
             <h2>The reader app</h2>
             <p>PokOPDS connects to the catalogs and download links you choose. It does not send catalog addresses, passwords, bookmarks, or downloaded books to this website.</p>
+            <p>In version 0.2.0, checking for updates contacts GitHub. Automatic checks are off by default. If enabled, they run once a day when you open the app with Wi-Fi connected.</p>
+            <p>PokOPDS 0.2.0 asks before loading a cover from another server. Approving the request shares your IP address and the requested cover with that server.</p>
         </section>
         <section>
             <h2>External links</h2>
