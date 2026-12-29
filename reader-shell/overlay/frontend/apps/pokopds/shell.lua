@@ -2630,7 +2630,13 @@ end
 function Shell:activate(action)
     self.focus_index = nil
     if type(action) == "table" then return self:onSwitchFocus(action) end
-    if action == "quit" then self:saveState(); UIManager:quit(0)
+    if action == "quit" or action == "download-summary-finish" then
+        self:saveState()
+        -- An explicit exit can beat the launcher's two-second startup check.
+        if not Update.confirmBoot() then
+            require("logger").warn("Could not confirm PokOPDS app update")
+        end
+        UIManager:quit(0)
     elseif action == "home" or action == "continue-offline" then self:goHome()
     elseif action == "connect-network" then
         if not self:deferUntilConnected(function() end) then
@@ -2780,9 +2786,6 @@ function Shell:activate(action)
         self.download_summary_offset = 0
         self.screen = "feed"
         self:invalidate("full")
-    elseif action == "download-summary-finish" then
-        self:saveState()
-        UIManager:quit(0)
     elseif action == "preferences-previous" then
         self.scroll_offsets.preferences = math.max(0,
             self.scroll_offsets.preferences - PREFERENCES_LANGUAGE_ROWS)

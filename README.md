@@ -43,7 +43,11 @@ PokOPDS verifies the signature and compatibility of an app update before restart
 
 ## USB upgrades and removal
 
-To upgrade or roll back, exit PokOPDS, back up `system/config/pokopds/`, move just the PokOPDS launcher and runtime folder off the reader and copy in the desired version. **Upgrading from alpha.1 or alpha.2?** Move the old visible `applications/pokopds/` folder to your computer first. Leaving it on the reader lets Library keep scanning it. Existing entries may remain until Library refreshes.
+1. Exit PokOPDS, connect over USB and back up `system/config/pokopds/` to your computer.
+2. **For a rollback only**, move `system/config/pokopds/app-updates/` off the reader if it exists. Otherwise a newer installed or pending update can override the older USB version. Leave the rest of the settings in place.
+3. Move `applications/PokOPDS.app` and `applications/.pokopds/` to your computer, then [install the desired version](#install-and-try-it) and eject safely.
+
+**Upgrading from alpha.1 or alpha.2?** Move the old visible `applications/pokopds/` folder to your computer first. Leaving it on the reader lets Library keep scanning it. Existing entries may remain until Library refreshes.
 
 To uninstall, remove `applications/PokOPDS.app` and `applications/.pokopds/`. Remove `system/config/pokopds/` separately to erase settings, credentials and cache. Keep the Books directory.
 
