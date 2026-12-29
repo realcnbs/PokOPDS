@@ -14,6 +14,13 @@ php artisan serve --host=127.0.0.1 --port=4305
 
 Open <http://127.0.0.1:4305>.
 
+With the local site running, use Python Playwright and Chromium to check
+keyboard focus, clicks and taps in the screenshot tour.
+
+```sh
+python3 tests/tour_test.py http://127.0.0.1:4305/
+```
+
 ## Container
 
 Use the generated local APP_KEY from the previous step.
