@@ -575,9 +575,13 @@ local media_extensions = {
     ["text/html"] = ".html", ["application/xhtml+xml"] = ".html", ["text/plain"] = ".txt",
 }
 
+local function mediaType(value)
+    return tostring(value or ""):lower():match("^%s*([^;%s]*)")
+end
+
 -- Only a known format can supply a filename suffix. Catalog titles are display text.
 local function extensionFor(acquisition)
-    local media = tostring(acquisition.type or ""):lower():match("^%s*([^;%s]*)")
+    local media = mediaType(acquisition.type)
     local extension = media_extensions[media]
     local parsed = socket_url.parse(acquisition.href or "") or {}
     local path = util.urlDecode(parsed.path or ""):lower()
@@ -737,6 +741,11 @@ function CatalogService.downloadTask(acquisition, directory, username, password,
             total_timeout = 300,
             max_bytes = budget,
         })
+        if response.ok and extension == ".txt" and
+                media_extensions[mediaType(response.headers["content-type"])] == ".html" then
+            os.remove(partial_path)
+            return { ok = false, error = "Book rejected: expected TXT but received HTML" }
+        end
         if not response.ok then
             os.remove(partial_path)
             return { ok = false, error = response.error }
